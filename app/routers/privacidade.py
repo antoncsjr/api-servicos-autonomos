@@ -12,16 +12,14 @@ Observação: isto cobre a parte TÉCNICA. A conformidade completa também exige
 documentos (Termos, Política de Privacidade) e processos, com apoio jurídico.
 """
 import secrets
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from app import config, models, schemas
+from app import arquivos, config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
-from app.routers import servicos as servicos_router
 from app.security import agora_utc, gerar_hash_senha, verificar_senha
 
 router = APIRouter(tags=["Privacidade (LGPD)"])
@@ -46,6 +44,7 @@ def informacoes_de_privacidade():
             "cidade": "Encontrar prestadores na sua região.",
             "endereco_do_pedido": "Indicar ao prestador onde o serviço será feito. Visível só para ele.",
             "fotos_de_trabalhos": "Portfólio público do prestador.",
+            "foto_de_perfil": "Opcional. Mostrar o rosto do prestador no perfil público, para gerar confiança.",
             "avaliacoes": "Ajudar outros clientes a escolher. Exibidas apenas com o seu nome.",
         },
         seus_direitos={
@@ -162,11 +161,12 @@ def excluir_minha_conta(
         pedido.endereco = "[removido]"
         pedido.observacoes = None
 
-    # 3. Fotos de trabalhos (podem mostrar a casa ou o rosto de alguém): arquivo + registro
+    # 3. Fotos (podem mostrar a casa ou o rosto de alguém): arquivo + registro
+    arquivos.apagar_imagem(usuario.foto_perfil)
+    usuario.foto_perfil = None
     for servico in usuario.servicos:
         for foto in list(servico.fotos):
-            arquivo = Path(servicos_router.PASTA_UPLOADS) / Path(foto.caminho).name
-            arquivo.unlink(missing_ok=True)
+            arquivos.apagar_imagem(foto.caminho)
             db.delete(foto)
 
     # 4. Todas as sessões (refresh tokens) de todos os aparelhos

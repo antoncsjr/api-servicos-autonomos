@@ -1,4 +1,4 @@
-"""Endpoints de cadastro e de perfil público."""
+"""Endpoint de cadastro. O perfil público do prestador fica em prestadores.py."""
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -29,20 +29,4 @@ def cadastrar_usuario(dados: schemas.UsuarioCriar, db: Session = Depends(get_db)
     db.add(usuario)
     db.commit()       # grava de verdade no banco
     db.refresh(usuario)  # recarrega para pegar o id e a data gerados pelo banco
-    return usuario
-
-
-@router.get("/prestadores/{prestador_id}", response_model=schemas.PerfilPublico)
-def perfil_do_prestador(prestador_id: int, db: Session = Depends(get_db)):
-    """
-    Perfil PÚBLICO de um prestador (sem e-mail e telefone).
-    Clientes não têm perfil público: só aparecem para quem tem pedido com eles.
-    """
-    usuario = db.get(models.Usuario, prestador_id)
-    if (
-        not usuario
-        or usuario.tipo != models.TipoUsuario.PRESTADOR
-        or usuario.anonimizado_em is not None
-    ):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestador não encontrado")
     return usuario

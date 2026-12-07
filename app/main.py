@@ -14,7 +14,9 @@ from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.registro_acesso import registrar_acesso
-from app.routers import auth, avaliacoes, categorias, pedidos, privacidade, servicos, usuarios
+from app.routers import (
+    auth, avaliacoes, categorias, pedidos, prestadores, privacidade, servicos, usuarios,
+)
 
 app = FastAPI(
     # Dependência GLOBAL: roda em todas as rotas (Marco Civil, art. 15)
@@ -24,11 +26,12 @@ app = FastAPI(
         "API do app **Home In Work**: conecta clientes a prestadores de serviço autônomos.\n\n"
         "Construída seguindo a LGPD (Lei nº 13.709/2018). Veja `GET /privacidade`."
     ),
-    version="0.5.0",
+    version="0.6.0",
 )
 
 app.include_router(auth.router)
 app.include_router(usuarios.router)
+app.include_router(prestadores.router)
 app.include_router(privacidade.router)
 app.include_router(categorias.router)
 app.include_router(servicos.router)

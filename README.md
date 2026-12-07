@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-120%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-149%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -21,7 +21,10 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Refresh token** com rotação e detecção de reuso: o usuário continua logado no app por
   semanas, e um token roubado derruba todas as sessões
 - **Serviços** com preço e forma de cobrança (por hora, dia, serviço ou m²)
-- **Portfólio**: upload de fotos de trabalhos já feitos, com validação de tipo e tamanho
+- **Perfil do prestador** completo numa chamada só: foto de rosto, serviços com preços e fotos,
+  média de estrelas, pontos fortes, últimas avaliações e quantos serviços já concluiu
+- **Portfólio**: upload e remoção de fotos de trabalhos já feitos, com validação de tipo e tamanho
+- **Gestão dos serviços** pelo próprio prestador: editar preço e descrição, desativar e reativar
 - **Busca** de serviços por categoria e cidade, com ordenação pelos mais bem avaliados
 - **Pedidos** com ciclo de vida controlado por uma máquina de estados
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
@@ -105,7 +108,10 @@ erDiagram
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
 | POST | `/usuarios` | público | Cadastro de cliente ou prestador |
-| GET | `/prestadores/{id}` | público | Perfil público do prestador (sem dados de contato) |
+| GET | `/prestadores/{id}` | público | Perfil completo: dados, foto, serviços com fotos, resumo e últimas avaliações (sem contato) |
+| PUT | `/me/foto-perfil` | prestador | Envia ou troca a foto de perfil (a antiga é apagada) |
+| DELETE | `/me/foto-perfil` | prestador | Remove a foto de perfil |
+| GET | `/me/servicos` | prestador | Os próprios serviços, inclusive os desativados |
 | POST | `/auth/login` | público | Troca e-mail e senha por um access token (30 min) e um refresh token (30 dias) |
 | POST | `/auth/refresh` | público | Troca um refresh token por um par novo (cada refresh token vale uma vez) |
 | POST | `/auth/logout` | público | Cancela o refresh token do aparelho |
@@ -119,7 +125,9 @@ erDiagram
 | GET | `/servicos` | público | Busca serviços (filtros: `categoria_id`, `cidade`; `ordenar=melhor_avaliados`) |
 | GET | `/servicos/{id}` | público | Detalhes de um serviço, com fotos |
 | POST | `/servicos` | prestador | Cadastra um serviço |
+| PATCH | `/servicos/{id}` | dono do serviço | Edita o serviço (preço, título...) ou desativa com `{"ativo": false}` |
 | POST | `/servicos/{id}/fotos` | dono do serviço | Envia uma foto de trabalho feito |
+| DELETE | `/servicos/{id}/fotos/{foto_id}` | dono do serviço | Apaga uma foto de trabalho |
 | POST | `/pedidos` | cliente | Faz um pedido |
 | GET | `/pedidos` | logado | Lista os pedidos feitos (cliente) ou recebidos (prestador) |
 | GET | `/pedidos/{id}` | participantes | Detalhes de um pedido |
@@ -184,6 +192,7 @@ app/
   security.py       -> hash de senhas e tokens JWT
   dependencias.py   -> identifica o usuário logado a partir do token
   regras_pedido.py  -> máquina de estados do pedido
+  arquivos.py       -> envio e remoção de imagens (fotos de trabalho e de perfil)
   routers/privacidade.py -> direitos do titular (LGPD)
   registro_acesso.py -> registro de acessos e limpeza (Marco Civil)
   routers/          -> endpoints separados por assunto
@@ -204,6 +213,7 @@ seed.py             -> popula o banco com dados de teste
 - [x] Migrations com Alembic
 - [x] Refresh token (manter o usuário logado no app por semanas)
 - [x] LGPD (parte 1): perfil público sem contato, registro de consentimento, corrigir, exportar e excluir conta
+- [x] Perfil completo do prestador, foto de perfil e gestão dos próprios serviços e fotos
 
 **Conformidade legal (prioridade):**
 
@@ -216,7 +226,7 @@ seed.py             -> popula o banco com dados de teste
 
 **Pensando no app de celular:**
 
-- [ ] Fotos de celular: suporte a HEIC, compressão automática e foto de perfil
+- [ ] Fotos de celular: suporte a HEIC e compressão automática
 - [ ] Paginação das listas (rolagem infinita)
 - [ ] Busca por localização via GPS (prestadores perto de mim), com consentimento específico
 - [ ] PostgreSQL + deploy em nuvem com HTTPS (API acessível pelo celular)
