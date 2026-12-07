@@ -1,0 +1,44 @@
+# API de Serviços Autônomos
+
+API que conecta **clientes** a **prestadores de serviço autônomos**.
+Feita com Python + FastAPI + SQLAlchemy (SQLite por enquanto).
+
+## Como rodar
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload --reload-dir app
+```
+
+`--reload-dir app` faz a API reiniciar só quando mudar algo dentro da pasta `app/`
+(e não na `.venv` ou quando o OneDrive mexe em outros arquivos).
+
+Depois abra http://127.0.0.1:8000/docs para testar os endpoints pelo navegador.
+
+## Estrutura
+
+```
+app/
+  main.py        -> liga tudo e inicia a API
+  database.py    -> conexão com o banco
+  models.py      -> tabelas do banco (Usuario, Categoria, Servico, FotoTrabalho)
+  schemas.py     -> formato do JSON que entra e sai (com validação)
+  security.py    -> hash de senhas
+  routers/       -> endpoints separados por assunto
+uploads/         -> fotos enviadas (não vai para o Git)
+```
+
+## Roadmap
+
+- [x] Cadastro de clientes e prestadores (senha com hash)
+- [x] Categorias de serviço
+- [x] Prestador cadastra serviços com preço e unidade (hora, dia, serviço, m²)
+- [x] Upload de fotos de trabalhos feitos
+- [x] Busca de serviços por categoria e cidade
+- [ ] Login com JWT e rotas protegidas
+- [ ] Testes automatizados (pytest)
+- [ ] Pedidos: cliente solicita, prestador aceita/recusa
+- [ ] Avaliações
+- [ ] Trocar SQLite por PostgreSQL + migrations (Alembic)
