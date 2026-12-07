@@ -11,7 +11,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.models import StatusPedido, TipoUsuario, UnidadePreco
+from app.models import PontoForte, StatusPedido, TipoUsuario, UnidadePreco
 
 
 # ---------- Login ----------
@@ -43,6 +43,9 @@ class UsuarioResposta(BaseModel):
     tipo: TipoUsuario
     bio: str | None
     criado_em: datetime
+    # Calculados pelo banco (veja column_property em models.py). Para clientes, ficam vazios.
+    media_avaliacoes: float | None
+    total_avaliacoes: int
     # Repare: NÃO existe campo de senha aqui. Ela nunca sai da API.
 
 
@@ -80,6 +83,8 @@ class PrestadorResumo(BaseModel):
     id: int
     nome: str
     cidade: str | None
+    media_avaliacoes: float | None
+    total_avaliacoes: int
 
 
 class ServicoResposta(BaseModel):
@@ -146,3 +151,55 @@ class PedidoResposta(BaseModel):
     prestador: UsuarioResumo
     criado_em: datetime
     atualizado_em: datetime
+
+
+# ---------- Avaliação ----------
+class AvaliacaoCriar(BaseModel):
+    nota: int = Field(ge=1, le=5, description="De 1 a 5 estrelas")
+    comentario: str | None = Field(None, max_length=1000)
+    pontos_fortes: list[PontoForte] = Field(
+        default_factory=list,
+        max_length=3,
+        description="Opcional. Até 3 pontos fortes do prestador.",
+    )
+
+    @field_validator("pontos_fortes")
+    @classmethod
+    def remover_repetidos(cls, valor: list[PontoForte]) -> list[PontoForte]:
+        # dict.fromkeys remove repetidos mantendo a ordem original
+        return list(dict.fromkeys(valor))
+
+
+class AutorAvaliacao(BaseModel):
+    """
+    Só o NOME de quem avaliou. As avaliações são públicas, então não podemos
+    mostrar telefone ou e-mail do cliente aqui (privacidade!).
+    """
+    model_config = ConfigDict(from_attributes=True)
+    nome: str
+
+
+class AvaliacaoResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nota: int
+    comentario: str | None
+    criado_em: datetime
+    pedido_id: int
+    autor: AutorAvaliacao
+    pontos_fortes: list[PontoForte]
+
+
+class ContagemPontoForte(BaseModel):
+    ponto_forte: PontoForte
+    quantidade: int
+
+
+class AvaliacoesDoPrestador(BaseModel):
+    prestador_id: int
+    media: float | None
+    total: int
+    # Ex.: [{"ponto_forte": "pontualidade", "quantidade": 12}, ...] do mais citado ao menos citado
+    pontos_fortes: list[ContagemPontoForte]
+    avaliacoes: list[AvaliacaoResposta]

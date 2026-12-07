@@ -9,6 +9,8 @@ REGRA DE OURO: cada teste começa do zero e não depende de outro.
 Por isso cada teste ganha um banco NOVO, vazio, em memória, que some no final.
 Seu banco de verdade (servicos.db) nunca é tocado pelos testes.
 """
+from datetime import datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -87,3 +89,51 @@ def prestador_logado(criar_usuario, login):
     """Atalho muito usado: um prestador já cadastrado e logado."""
     usuario = criar_usuario("prestador", email="joao@teste.com", cidade="Recife")
     return usuario, login("joao@teste.com")
+
+
+@pytest.fixture
+def cliente_logado(criar_usuario, login):
+    usuario = criar_usuario("cliente", email="ana@teste.com")
+    return usuario, login("ana@teste.com")
+
+
+@pytest.fixture
+def servico(client, prestador_logado, categoria):
+    """Um serviço do prestador_logado (João)."""
+    _, headers = prestador_logado
+    resposta = client.post("/servicos", headers=headers, json={
+        "titulo": "Instalação de chuveiro",
+        "preco": "120.00",
+        "unidade_preco": "por_servico",
+        "categoria_id": categoria["id"],
+    })
+    return resposta.json()
+
+
+# ---------- Pedidos ----------
+AMANHA = (datetime.now() + timedelta(days=1)).replace(microsecond=0).isoformat()
+
+
+def mudar_status(client, pedido_id, novo_status, headers):
+    return client.patch(f"/pedidos/{pedido_id}/status", json={"status": novo_status}, headers=headers)
+
+
+@pytest.fixture
+def pedido(client, servico, cliente_logado):
+    """Um pedido PENDENTE da Ana para o serviço do João."""
+    _, headers = cliente_logado
+    resposta = client.post("/pedidos", headers=headers, json={
+        "servico_id": servico["id"],
+        "data_desejada": AMANHA,
+        "endereco": "Rua das Flores, 123",
+    })
+    return resposta.json()
+
+
+@pytest.fixture
+def pedido_concluido(client, pedido, prestador_logado):
+    """O mesmo pedido, já levado até o status CONCLUIDO pelo prestador."""
+    _, headers = prestador_logado
+    for proximo in ["aceito", "em_andamento", "concluido"]:
+        mudar_status(client, pedido["id"], proximo, headers)
+    return pedido

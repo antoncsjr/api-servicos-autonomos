@@ -7,6 +7,7 @@ token, nunca por um id enviado na requisição. Assim ninguém age em nome de ou
 """
 import uuid
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy import select
@@ -43,15 +44,28 @@ def criar_servico(
 def listar_servicos(
     categoria_id: int | None = None,
     cidade: str | None = None,
+    ordenar: Literal["recentes", "melhor_avaliados"] = "recentes",
     db: Session = Depends(get_db),
 ):
-    """Busca de serviços. Os filtros são opcionais: /servicos?categoria_id=1&cidade=Recife"""
+    """
+    Busca de serviços. Todos os filtros são opcionais:
+    /servicos?categoria_id=1&cidade=Recife&ordenar=melhor_avaliados
+    """
     consulta = select(models.Servico).join(models.Servico.prestador)
     if categoria_id is not None:
         consulta = consulta.where(models.Servico.categoria_id == categoria_id)
     if cidade:
         consulta = consulta.where(models.Usuario.cidade.ilike(cidade))
-    return db.scalars(consulta.order_by(models.Servico.criado_em.desc())).all()
+
+    if ordenar == "melhor_avaliados":
+        # nulls_last: prestadores ainda sem avaliação vão para o fim da lista
+        consulta = consulta.order_by(
+            models.Usuario.media_avaliacoes.desc().nulls_last(),
+            models.Usuario.total_avaliacoes.desc(),  # desempate: quem tem mais avaliações
+        )
+    else:
+        consulta = consulta.order_by(models.Servico.criado_em.desc(), models.Servico.id.desc())
+    return db.scalars(consulta).all()
 
 
 @router.get("/servicos/{servico_id}", response_model=schemas.ServicoResposta)
