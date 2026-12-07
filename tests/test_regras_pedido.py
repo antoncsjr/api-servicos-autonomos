@@ -8,11 +8,16 @@ função validar_transicao, isolada. São os testes mais rápidos e simples que 
 import pytest
 
 from app.models import StatusPedido as S
-from app.models import TipoUsuario
-from app.regras_pedido import SemPermissao, TransicaoInvalida, validar_transicao
+from app.regras_pedido import (
+    CLIENTE, PRESTADOR, SemPermissao, TransicaoInvalida, papel_no_pedido, validar_transicao,
+)
 
-CLIENTE = TipoUsuario.CLIENTE
-PRESTADOR = TipoUsuario.PRESTADOR
+
+def test_papel_e_decidido_pelo_pedido():
+    # A mesma pessoa (id 7) é cliente num pedido e prestadora em outro
+    assert papel_no_pedido(7, cliente_id=7, prestador_id=3) == CLIENTE
+    assert papel_no_pedido(7, cliente_id=5, prestador_id=7) == PRESTADOR
+    assert papel_no_pedido(7, cliente_id=5, prestador_id=3) is None
 
 
 @pytest.mark.parametrize("atual, novo, quem", [

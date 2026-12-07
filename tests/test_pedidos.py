@@ -29,14 +29,37 @@ def test_cliente_cria_pedido_pendente(client, servico, cliente_logado, prestador
     assert corpo["preco_no_pedido"] == "120.00"          # preço congelado
 
 
-def test_prestador_nao_pode_fazer_pedido(client, servico, prestador_logado):
+def test_ninguem_contrata_o_proprio_servico(client, servico, prestador_logado):
     _, headers = prestador_logado
 
     resposta = client.post("/pedidos", headers=headers, json={
         "servico_id": servico["id"], "data_desejada": AMANHA, "endereco": "Rua das Flores, 123",
     })
 
-    assert resposta.status_code == 403
+    assert resposta.status_code == 400
+    assert "próprio serviço" in resposta.json()["detail"]
+
+
+def test_prestador_tambem_contrata_e_vira_cliente_daquele_pedido(
+    client, servico, prestador_logado, criar_usuario, login, categoria,
+):
+    # Maria oferece faxina; João (eletricista) contrata a Maria
+    criar_usuario("prestador", email="maria@teste.com")
+    headers_maria = login("maria@teste.com")
+    faxina = client.post("/servicos", headers=headers_maria, json={
+        "titulo": "Faxina completa", "preco": "150.00", "unidade_preco": "por_servico",
+        "categoria_id": categoria["id"],
+    }).json()
+    _, headers_joao = prestador_logado
+
+    pedido = client.post("/pedidos", headers=headers_joao, json={
+        "servico_id": faxina["id"], "data_desejada": AMANHA, "endereco": "Rua A, 10",
+    })
+
+    assert pedido.status_code == 201
+    # Neste pedido João é o CLIENTE: ele não consegue aceitar o próprio pedido
+    assert mudar_status(client, pedido.json()["id"], "aceito", headers_joao).status_code == 403
+    assert mudar_status(client, pedido.json()["id"], "aceito", headers_maria).status_code == 200
 
 
 def test_pedido_sem_login_retorna_401(client, servico):

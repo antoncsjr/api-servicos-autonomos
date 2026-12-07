@@ -20,7 +20,8 @@ def test_cadastrar_usuario_retorna_201_e_os_dados(client):
     corpo = resposta.json()
     assert corpo["id"] == 1
     assert corpo["email"] == "maria@teste.com"
-    assert corpo["tipo"] == "cliente"
+    assert "tipo" not in corpo  # conta única: não existe mais cliente x prestador
+    assert corpo["oferece_servicos"] is False
 
 
 def test_senha_nunca_aparece_na_resposta(criar_usuario):
@@ -47,9 +48,12 @@ def test_email_invalido_e_recusado(client):
 
 
 # ---------- Perfil público ----------
-def test_perfil_publico_do_prestador_nao_mostra_contato(client, criar_usuario):
+def test_perfil_publico_do_prestador_nao_mostra_contato(client, criar_usuario, login, categoria):
     """LGPD: e-mail e telefone NÃO podem ser públicos."""
     prestador = criar_usuario("prestador", email="joao@teste.com", telefone="81999999999", cidade="Recife")
+    client.post("/servicos", headers=login("joao@teste.com"), json={
+        "titulo": "Instalação", "preco": "100.00", "unidade_preco": "por_servico", "categoria_id": categoria["id"],
+    })
 
     resposta = client.get(f"/prestadores/{prestador['id']}")
 

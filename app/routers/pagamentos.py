@@ -21,9 +21,10 @@ from sqlalchemy.orm import Session
 
 from app import config, models, schemas
 from app.database import get_db
-from app.dependencias import get_cliente_atual
+from app.dependencias import get_usuario_atual
 from app.pagamentos import AvisoInvalido, assinar, processar_aviso, provedor_atual
-from app.routers.pedidos import buscar_pedido_do_usuario, para_resposta
+from app.regras_pedido import CLIENTE
+from app.routers.pedidos import buscar_pedido_do_usuario, exigir_papel, para_resposta
 
 router = APIRouter(tags=["Pagamentos"])
 
@@ -41,7 +42,7 @@ def ver_taxa():
 def pagar_pedido(
     pedido_id: int,
     request: Request,
-    cliente: models.Usuario = Depends(get_cliente_atual),
+    cliente: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     """
@@ -50,6 +51,7 @@ def pagar_pedido(
     Chamar de novo devolve a MESMA cobrança (nunca cobra duas vezes).
     """
     pedido = buscar_pedido_do_usuario(pedido_id, cliente, db)
+    exigir_papel(pedido, cliente, CLIENTE)  # quem paga é quem contratou
     if pedido.status != models.StatusPedido.ACEITO:
         raise HTTPException(status.HTTP_409_CONFLICT, "O pagamento é feito depois que o profissional aceita o pedido")
 

@@ -20,16 +20,38 @@ Em vez de espalhar vários "if" pelo código, a regra inteira fica numa TABELA:
 "do status X, quem pode levar para o status Y?". Para mudar a regra do negócio,
 basta mudar a tabela.
 
+"QUEM" AQUI É O PAPEL NAQUELE PEDIDO, não o tipo da conta: a mesma pessoa
+é cliente nos pedidos que fez e prestadora nos pedidos que recebeu.
+
 Repare que este arquivo não sabe nada de FastAPI nem de banco de dados:
 é Python puro. Isso deixa a regra fácil de entender e de testar.
 """
-from app.models import StatusPedido, TipoUsuario
+import enum
 
-CLIENTE = TipoUsuario.CLIENTE
-PRESTADOR = TipoUsuario.PRESTADOR
+from app.models import StatusPedido
+
+
+class Papel(str, enum.Enum):
+    """O papel de uma pessoa EM UM PEDIDO."""
+    CLIENTE = "cliente"      # quem fez o pedido
+    PRESTADOR = "prestador"  # o dono do serviço pedido
+
+
+CLIENTE = Papel.CLIENTE
+PRESTADOR = Papel.PRESTADOR
+
+
+def papel_no_pedido(usuario_id: int, cliente_id: int, prestador_id: int) -> Papel | None:
+    """Que papel esta pessoa tem neste pedido? None = não participa dele."""
+    if usuario_id == cliente_id:
+        return CLIENTE
+    if usuario_id == prestador_id:
+        return PRESTADOR
+    return None
+
 
 # TRANSICOES[status_atual][novo_status] = quem pode fazer essa mudança
-TRANSICOES: dict[StatusPedido, dict[StatusPedido, TipoUsuario]] = {
+TRANSICOES: dict[StatusPedido, dict[StatusPedido, Papel]] = {
     StatusPedido.PENDENTE: {
         StatusPedido.ACEITO: PRESTADOR,
         StatusPedido.RECUSADO: PRESTADOR,
@@ -76,7 +98,7 @@ class SemPermissao(Exception):
     """A mudança existe, mas é a outra pessoa que pode fazê-la."""
 
 
-def validar_transicao(atual: StatusPedido, novo: StatusPedido, quem: TipoUsuario) -> None:
+def validar_transicao(atual: StatusPedido, novo: StatusPedido, quem: Papel) -> None:
     """Não devolve nada se estiver tudo certo; levanta uma exceção se não estiver."""
     permitidas = TRANSICOES[atual]
     if novo not in permitidas:

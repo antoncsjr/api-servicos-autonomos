@@ -29,9 +29,10 @@ def test_nome_parecido_devolve_a_categoria_que_ja_existe(client, prestador_logad
     assert len(client.get("/categorias").json()) == 1
 
 
-def test_cliente_nao_cria_categoria(client, cliente_logado):
+def test_qualquer_conta_cria_categoria(client, cliente_logado):
+    # Conta única: quem ainda não oferece nada cria a categoria ao cadastrar o 1º serviço
     _, headers = cliente_logado
-    assert criar(client, "Pintura", headers).status_code == 403
+    assert criar(client, "Pintura", headers).status_code == 201
 
 
 def test_sem_login_nao_cria_categoria(client):

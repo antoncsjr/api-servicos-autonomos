@@ -178,7 +178,7 @@ def test_pontos_fortes_mais_citados_do_prestador(client, servico, cliente_logado
 
 
 # ---------- Média do prestador ----------
-def test_prestador_sem_avaliacoes(client, prestador_logado):
+def test_prestador_sem_avaliacoes(client, prestador_logado, servico):
     prestador, _ = prestador_logado
 
     resposta = client.get(f"/prestadores/{prestador['id']}/avaliacoes")

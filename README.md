@@ -9,15 +9,15 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-232%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-236%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
 
 ## Funcionalidades
 
-- **Cadastro** de clientes e prestadores, com senha protegida por hash (bcrypt)
-- **Login com JWT** e rotas protegidas por perfil (cliente / prestador)
+- **Conta única**: a mesma pessoa contrata e oferece serviços (quem é cliente ou prestador é decidido em cada pedido), com senha protegida por hash (bcrypt)
+- **Login com JWT**; permissões pelo papel no pedido (cliente ou prestador daquele pedido) e por ser dono do serviço
 - **Refresh token** com rotação e detecção de reuso: o usuário continua logado no app por
   semanas, e um token roubado derruba todas as sessões
 - **Serviços** com preço e forma de cobrança (por hora, dia, serviço ou m²)
@@ -31,7 +31,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
-- **232 testes automatizados** (unidade, integração e migrations) com pytest
+- **236 testes automatizados** (unidade, integração e migrations) com pytest
 
 ## Privacidade e LGPD
 
@@ -150,7 +150,7 @@ erDiagram
 | GET | `/prestadores/{id}` | público | Perfil completo: dados, foto, serviços com fotos, resumo e últimas avaliações (sem contato) |
 | PUT | `/me/foto-perfil` | logado | Envia ou troca a foto de perfil, de cliente ou prestador (a antiga é apagada) |
 | DELETE | `/me/foto-perfil` | logado | Remove a foto de perfil |
-| GET | `/me/servicos` | prestador | Os próprios serviços, inclusive os desativados |
+| GET | `/me/servicos` | logado | Os próprios serviços, inclusive os desativados |
 | POST | `/auth/login` | público | Troca e-mail e senha por um access token (30 min) e um refresh token (30 dias) |
 | POST | `/auth/refresh` | público | Troca um refresh token por um par novo (cada refresh token vale uma vez) |
 | POST | `/auth/logout` | público | Cancela o refresh token do aparelho |
@@ -161,15 +161,15 @@ erDiagram
 | GET | `/auth/me` | logado | Dados de quem está logado |
 | POST | `/auth/trocar-senha` | logado | Troca a senha (pede a atual) e encerra as sessões dos outros aparelhos |
 | GET | `/categorias` | público | Lista as categorias |
-| POST | `/categorias` | prestador | Cria uma categoria (se já existir uma parecida, ignorando acentos e maiúsculas, devolve a existente) |
+| POST | `/categorias` | logado | Cria uma categoria (se já existir uma parecida, ignorando acentos e maiúsculas, devolve a existente) |
 | GET | `/servicos` | público | Busca serviços (filtros: `q` palavras-chave, `categoria_id`, `cidade`; `ordenar=melhor_avaliados`) |
 | GET | `/timeline` | público | Serviços com fotos de trabalhos mais recentes (filtro `cidade`, paginação `pagina`/`limite`) |
 | GET | `/servicos/{id}` | público | Detalhes de um serviço, com fotos |
-| POST | `/servicos` | prestador | Cadastra um serviço |
+| POST | `/servicos` | logado | Cadastra um serviço (quem cadastra passa a ter vitrine) |
 | PATCH | `/servicos/{id}` | dono do serviço | Edita o serviço (preço, título...) ou desativa com `{"ativo": false}` |
 | POST | `/servicos/{id}/fotos` | dono do serviço | Envia uma foto de trabalho feito |
 | DELETE | `/servicos/{id}/fotos/{foto_id}` | dono do serviço | Apaga uma foto de trabalho |
-| POST | `/pedidos` | cliente | Faz um pedido |
+| POST | `/pedidos` | logado | Faz um pedido (vira o cliente dele; não vale o próprio serviço) |
 | GET | `/pedidos` | logado | Lista os pedidos feitos (cliente) ou recebidos (prestador) |
 | GET | `/pedidos/{id}` | participantes | Detalhes de um pedido |
 | PATCH | `/pedidos/{id}/status` | participantes | Aceitar, recusar, cancelar, "terminei" e confirmar a conclusão |
