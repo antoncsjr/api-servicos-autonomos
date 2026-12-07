@@ -1,6 +1,6 @@
-# API de Serviços Autônomos
+# 🏠 Home In Work
 
-API REST que conecta **clientes** a **prestadores de serviço autônomos** (eletricistas, diaristas,
+API REST do app **Home In Work**, que conecta **clientes** a **prestadores de serviço autônomos** (eletricistas, diaristas,
 pintores...), no estilo de apps como Uber e iFood. O prestador divulga seus serviços com preço e
 fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada etapa.
 
@@ -9,7 +9,8 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-89%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-111%20passando-brightgreen)
+![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
 
@@ -26,7 +27,25 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
-- **89 testes automatizados** (unidade, integração e migrations) com pytest
+- **111 testes automatizados** (unidade, integração e migrations) com pytest
+
+## Privacidade e LGPD
+
+A API foi construída seguindo a **Lei Geral de Proteção de Dados** (Lei nº 13.709/2018):
+
+| Princípio / direito | Como a API atende |
+|---|---|
+| Necessidade (art. 6º, III) | Perfil público sem e-mail e telefone; contato só entre quem tem um pedido em comum |
+| Transparência (art. 9º) | `GET /privacidade` lista os dados coletados, a finalidade de cada um e o contato do encarregado |
+| Prova do consentimento (art. 8º) | Aceite dos Termos e da Política de Privacidade registrado com versão e data |
+| Menores de idade (art. 14) | Cadastro exige declaração de maioridade |
+| Acesso e portabilidade (art. 18, II e V) | `GET /me/exportar` devolve todos os dados da pessoa em JSON |
+| Correção (art. 18, III) | `PATCH /me` |
+| Eliminação (art. 18, VI) | `POST /me/excluir-conta` anonimiza os dados pessoais e apaga fotos e sessões, mantendo o histórico de terceiros sem identificar a pessoa (art. 12) |
+| Segurança (art. 46) | Senhas com bcrypt, refresh tokens guardados só como hash, tokens curtos com rotação |
+
+> A parte técnica não substitui os documentos e processos exigidos pela lei
+> (Termos de Uso, Política de Privacidade, encarregado de dados), que devem ter apoio jurídico.
 
 ## Tecnologias
 
@@ -77,10 +96,14 @@ erDiagram
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
 | POST | `/usuarios` | público | Cadastro de cliente ou prestador |
-| GET | `/usuarios/{id}` | público | Dados de um usuário |
+| GET | `/prestadores/{id}` | público | Perfil público do prestador (sem dados de contato) |
 | POST | `/auth/login` | público | Troca e-mail e senha por um access token (30 min) e um refresh token (30 dias) |
 | POST | `/auth/refresh` | público | Troca um refresh token por um par novo (cada refresh token vale uma vez) |
 | POST | `/auth/logout` | público | Cancela o refresh token do aparelho |
+| GET | `/privacidade` | público | Dados coletados, finalidades e direitos (LGPD) |
+| PATCH | `/me` | logado | Corrige os próprios dados |
+| GET | `/me/exportar` | logado | Exporta todos os próprios dados em JSON |
+| POST | `/me/excluir-conta` | logado | Exclui a conta (anonimiza), confirmando a senha |
 | GET | `/auth/me` | logado | Dados de quem está logado |
 | GET | `/categorias` | público | Lista as categorias |
 | POST | `/categorias` | público* | Cria uma categoria |
@@ -152,6 +175,7 @@ app/
   security.py       -> hash de senhas e tokens JWT
   dependencias.py   -> identifica o usuário logado a partir do token
   regras_pedido.py  -> máquina de estados do pedido
+  routers/privacidade.py -> direitos do titular (LGPD)
   routers/          -> endpoints separados por assunto
 migrations/         -> histórico de versões do banco (Alembic)
 tests/              -> testes de unidade, de integração e das migrations
@@ -168,14 +192,28 @@ seed.py             -> popula o banco com dados de teste
 - [x] Testes automatizados
 - [x] Avaliações com nota, comentário e pontos fortes
 - [x] Migrations com Alembic
-
-**Próximos passos, pensando no app de celular:**
-
 - [x] Refresh token (manter o usuário logado no app por semanas)
+- [x] LGPD (parte 1): perfil público sem contato, registro de consentimento, corrigir, exportar e excluir conta
+
+**Conformidade legal (prioridade):**
+
+- [ ] Registro de acessos (IP + data/hora) guardado por 6 meses, com limpeza automática — Marco Civil da Internet, art. 15
+- [ ] Perfil de administrador + denúncia e remoção de avaliações e fotos — Marco Civil, art. 19
+- [ ] LGPD (parte 2): limite de tentativas de login e limpeza automática de dados antigos
+- [ ] Cancelamento revisado (direito de arrependimento) e resumo do pedido — CDC, art. 49
+- [ ] Canal de atendimento e dados da empresa (razão social, CNPJ) — Decreto nº 7.962/2013
+- [ ] Categorias de profissões regulamentadas (ex.: gás) com comprovação de habilitação
+
+**Pensando no app de celular:**
+
 - [ ] Fotos de celular: suporte a HEIC, compressão automática e foto de perfil
 - [ ] Paginação das listas (rolagem infinita)
-- [ ] Busca por localização via GPS (prestadores perto de mim)
-- [ ] PostgreSQL + deploy em nuvem (API acessível pelo celular)
-- [ ] App mobile (React Native ou Flutter)
+- [ ] Busca por localização via GPS (prestadores perto de mim), com consentimento específico
+- [ ] PostgreSQL + deploy em nuvem com HTTPS (API acessível pelo celular)
+- [ ] App mobile (React Native ou Flutter), com acessibilidade — Lei nº 13.146/2015
 - [ ] Notificações push (novo pedido, pedido aceito...)
-- [ ] Perfil de administrador
+- [ ] Pagamentos via intermediador, sem guardar dados de cartão (PCI-DSS)
+
+**Cuidados de produto (sem código):** evitar regras que gerem vínculo empregatício (punição por
+recusa, metas obrigatórias), plano de resposta a incidentes de segurança (comunicação à ANPD) e
+Termos de Uso / Política de Privacidade revisados juridicamente.

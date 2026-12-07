@@ -49,11 +49,38 @@ class Usuario(Base):
     tipo: Mapped[TipoUsuario] = mapped_column(Enum(TipoUsuario))
     bio: Mapped[str | None] = mapped_column(Text)  # "sobre mim" do prestador
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # LGPD: preenchido quando a pessoa exclui a conta. Os dados pessoais são
+    # apagados, mas a linha continua existindo para não quebrar o histórico
+    # (pedidos e avaliações de OUTRAS pessoas apontam para ela).
+    anonimizado_em: Mapped[datetime | None] = mapped_column(DateTime)
 
     # Lista de serviços desse usuário (só faz sentido para prestadores)
     servicos: Mapped[list["Servico"]] = relationship(
         back_populates="prestador", cascade="all, delete-orphan"
     )
+    consentimentos: Mapped[list["Consentimento"]] = relationship(back_populates="usuario")
+
+
+class TipoConsentimento(str, enum.Enum):
+    TERMOS_E_PRIVACIDADE = "termos_e_privacidade"
+    DECLARACAO_MAIORIDADE = "declaracao_maioridade"
+
+
+class Consentimento(Base):
+    """
+    LGPD art. 8º: quem coleta o dado precisa conseguir PROVAR que a pessoa aceitou.
+    Guardamos o quê, qual versão do documento e quando. Se os termos mudarem
+    (nova versão), dá pra saber quem aceitou qual versão.
+    """
+    __tablename__ = "consentimentos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tipo: Mapped[TipoConsentimento] = mapped_column(Enum(TipoConsentimento))
+    versao: Mapped[str] = mapped_column(String(20))
+    aceito_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    usuario: Mapped[Usuario] = relationship(back_populates="consentimentos")
 
 
 class RefreshToken(Base):

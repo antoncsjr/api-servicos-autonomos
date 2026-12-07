@@ -13,16 +13,20 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.routers import auth, avaliacoes, categorias, pedidos, servicos, usuarios
+from app.routers import auth, avaliacoes, categorias, pedidos, privacidade, servicos, usuarios
 
 app = FastAPI(
-    title="API de Serviços Autônomos",
-    description="Conecta clientes a prestadores de serviço autônomos.",
-    version="0.4.0",
+    title="Home In Work",
+    description=(
+        "API do app **Home In Work**: conecta clientes a prestadores de serviço autônomos.\n\n"
+        "Construída seguindo a LGPD (Lei nº 13.709/2018). Veja `GET /privacidade`."
+    ),
+    version="0.5.0",
 )
 
 app.include_router(auth.router)
 app.include_router(usuarios.router)
+app.include_router(privacidade.router)
 app.include_router(categorias.router)
 app.include_router(servicos.router)
 app.include_router(pedidos.router)
@@ -35,4 +39,4 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 @app.get("/", tags=["Status"])
 def raiz():
-    return {"mensagem": "API no ar! Acesse /docs para ver a documentação."}
+    return {"mensagem": "Home In Work no ar! Acesse /docs para ver a documentação."}

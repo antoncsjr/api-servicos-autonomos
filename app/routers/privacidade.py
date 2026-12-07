@@ -1,0 +1,176 @@
+"""
+Privacidade e direitos do titular (LGPD - Lei nº 13.709/2018, art. 18).
+
+"Titular" é a pessoa dona dos dados. A lei garante a ela, entre outros, o direito de:
+  - saber quais dados são coletados e para quê (art. 9º)  -> GET  /privacidade
+  - acessar os próprios dados (art. 18, II)               -> GET  /auth/me
+  - corrigir dados incompletos ou errados (art. 18, III)  -> PATCH /me
+  - portabilidade dos dados (art. 18, V)                  -> GET  /me/exportar
+  - eliminação dos dados (art. 18, VI)                    -> POST /me/excluir-conta
+
+Observação: isto cobre a parte TÉCNICA. A conformidade completa também exige
+documentos (Termos, Política de Privacidade) e processos, com apoio jurídico.
+"""
+import secrets
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import delete, or_, select
+from sqlalchemy.orm import Session
+
+from app import config, models, schemas
+from app.database import get_db
+from app.dependencias import get_usuario_atual
+from app.routers import servicos as servicos_router
+from app.security import agora_utc, gerar_hash_senha, verificar_senha
+
+router = APIRouter(tags=["Privacidade (LGPD)"])
+
+STATUS_EM_ABERTO = [
+    models.StatusPedido.PENDENTE,
+    models.StatusPedido.ACEITO,
+    models.StatusPedido.EM_ANDAMENTO,
+]
+
+
+@router.get("/privacidade", response_model=schemas.InformacoesPrivacidade)
+def informacoes_de_privacidade():
+    """Transparência (art. 9º): o que coletamos, para quê e como exercer seus direitos."""
+    return schemas.InformacoesPrivacidade(
+        versao_termos=config.VERSAO_TERMOS,
+        contato_encarregado=config.CONTATO_ENCARREGADO,
+        dados_coletados={
+            "nome": "Identificar você no app e nas avaliações.",
+            "email": "Login e comunicação sobre sua conta.",
+            "telefone": "Contato entre cliente e prestador, só quando existe um pedido entre eles.",
+            "cidade": "Encontrar prestadores na sua região.",
+            "endereco_do_pedido": "Indicar ao prestador onde o serviço será feito. Visível só para ele.",
+            "fotos_de_trabalhos": "Portfólio público do prestador.",
+            "avaliacoes": "Ajudar outros clientes a escolher. Exibidas apenas com o seu nome.",
+        },
+        seus_direitos={
+            "acessar": "GET /auth/me",
+            "corrigir": "PATCH /me",
+            "exportar (portabilidade)": "GET /me/exportar",
+            "excluir a conta": "POST /me/excluir-conta",
+            "duvidas": f"Fale com o encarregado de dados: {config.CONTATO_ENCARREGADO}",
+        },
+    )
+
+
+@router.patch("/me", response_model=schemas.UsuarioResposta)
+def corrigir_meus_dados(
+    dados: schemas.UsuarioAtualizar,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    # exclude_unset: só os campos que a pessoa ENVIOU (os outros não mudam)
+    alteracoes = dados.model_dump(exclude_unset=True)
+
+    novo_email = alteracoes.get("email")
+    if novo_email and novo_email != usuario.email:
+        em_uso = db.scalar(select(models.Usuario).where(models.Usuario.email == novo_email))
+        if em_uso:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Este e-mail já está cadastrado")
+
+    for campo, valor in alteracoes.items():
+        setattr(usuario, campo, valor)
+    db.commit()
+    db.refresh(usuario)
+    return usuario
+
+
+@router.get("/me/exportar", response_model=schemas.ExportacaoDados)
+def exportar_meus_dados(
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    pedidos = db.scalars(
+        select(models.Pedido)
+        .where(or_(models.Pedido.cliente_id == usuario.id, models.Pedido.prestador_id == usuario.id))
+        .order_by(models.Pedido.id)
+    ).all()
+    avaliacoes_feitas = db.scalars(
+        select(models.Avaliacao).join(models.Avaliacao.pedido).where(models.Pedido.cliente_id == usuario.id)
+    ).all()
+    avaliacoes_recebidas = db.scalars(
+        select(models.Avaliacao).join(models.Avaliacao.pedido).where(models.Pedido.prestador_id == usuario.id)
+    ).all()
+    sessoes_ativas = len(db.scalars(
+        select(models.RefreshToken.id).where(
+            models.RefreshToken.usuario_id == usuario.id,
+            models.RefreshToken.revogado_em.is_(None),
+            models.RefreshToken.expira_em > agora_utc(),
+        )
+    ).all())
+
+    return schemas.ExportacaoDados(
+        gerado_em=agora_utc(),
+        perfil=usuario,
+        consentimentos=usuario.consentimentos,
+        servicos_oferecidos=usuario.servicos,
+        pedidos=pedidos,
+        avaliacoes_feitas=avaliacoes_feitas,
+        avaliacoes_recebidas=avaliacoes_recebidas,
+        sessoes_ativas=sessoes_ativas,
+    )
+
+
+@router.post("/me/excluir-conta", status_code=status.HTTP_204_NO_CONTENT)
+def excluir_minha_conta(
+    dados: schemas.ConfirmacaoSenha,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    Exclui a conta ANONIMIZANDO os dados pessoais.
+
+    Por que não apagar a linha do banco? Porque pedidos e avaliações também
+    pertencem a OUTRA pessoa (o prestador precisa do histórico dele). Então
+    apagamos tudo o que identifica você e deixamos só "Usuário removido".
+    Dado anonimizado não é mais dado pessoal (LGPD, art. 12).
+
+    Pedimos a senha de novo para evitar exclusão por engano ou por alguém
+    que pegou o celular desbloqueado.
+    """
+    if not verificar_senha(dados.senha, usuario.senha_hash):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Senha incorreta")
+
+    tem_pedido_em_aberto = db.scalar(
+        select(models.Pedido.id).where(
+            or_(models.Pedido.cliente_id == usuario.id, models.Pedido.prestador_id == usuario.id),
+            models.Pedido.status.in_(STATUS_EM_ABERTO),
+        ).limit(1)
+    )
+    if tem_pedido_em_aberto:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Você tem pedidos em aberto. Conclua ou cancele antes de excluir a conta.",
+        )
+
+    # 1. Dados pessoais do cadastro
+    usuario.nome = "Usuário removido"
+    usuario.email = f"removido-{usuario.id}@anonimo.invalid"  # .invalid é um domínio que nunca existe
+    usuario.senha_hash = gerar_hash_senha(secrets.token_urlsafe(32))  # ninguém mais consegue entrar
+    usuario.telefone = None
+    usuario.cidade = None
+    usuario.bio = None
+    usuario.anonimizado_em = agora_utc()
+
+    # 2. Endereços e observações dos pedidos que a pessoa fez como cliente
+    for pedido in db.scalars(select(models.Pedido).where(models.Pedido.cliente_id == usuario.id)):
+        pedido.endereco = "[removido]"
+        pedido.observacoes = None
+
+    # 3. Fotos de trabalhos (podem mostrar a casa ou o rosto de alguém): arquivo + registro
+    for servico in usuario.servicos:
+        for foto in list(servico.fotos):
+            arquivo = Path(servicos_router.PASTA_UPLOADS) / Path(foto.caminho).name
+            arquivo.unlink(missing_ok=True)
+            db.delete(foto)
+
+    # 4. Todas as sessões (refresh tokens) de todos os aparelhos
+    db.execute(delete(models.RefreshToken).where(models.RefreshToken.usuario_id == usuario.id))
+
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

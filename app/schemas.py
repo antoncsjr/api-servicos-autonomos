@@ -11,7 +11,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.models import PontoForte, StatusPedido, TipoUsuario, UnidadePreco
+from app.models import PontoForte, StatusPedido, TipoConsentimento, TipoUsuario, UnidadePreco
 
 
 # ---------- Login ----------
@@ -37,15 +37,45 @@ class UsuarioCriar(BaseModel):
     cidade: str | None = None
     tipo: TipoUsuario
     bio: str | None = None
+    # LGPD: o app mostra os termos e a política de privacidade, e a pessoa marca
+    # as caixinhas. Sem os dois "true", o cadastro é recusado (422).
+    aceite_termos_e_privacidade: bool = Field(
+        description="A pessoa leu e aceitou os Termos de Uso e a Política de Privacidade",
+    )
+    declara_maior_de_18: bool = Field(description="A pessoa declara ter 18 anos ou mais")
+
+    @field_validator("aceite_termos_e_privacidade", "declara_maior_de_18")
+    @classmethod
+    def precisa_ser_verdadeiro(cls, valor: bool, info) -> bool:
+        if not valor:
+            mensagens = {
+                "aceite_termos_e_privacidade": "É preciso aceitar os Termos de Uso e a Política de Privacidade",
+                "declara_maior_de_18": "O Home In Work é apenas para maiores de 18 anos",
+            }
+            raise ValueError(mensagens[info.field_name])
+        return valor
+
+
+class UsuarioAtualizar(BaseModel):
+    """
+    LGPD art. 18, III: direito de CORRIGIR dados.
+    Todos os campos são opcionais: só muda o que for enviado.
+    """
+    nome: str | None = Field(None, min_length=2, max_length=120)
+    email: EmailStr | None = None
+    telefone: str | None = None
+    cidade: str | None = None
+    bio: str | None = None
 
 
 class UsuarioResposta(BaseModel):
+    """Dados COMPLETOS: só para o próprio usuário (ex.: /auth/me)."""
     # from_attributes: permite converter um model do SQLAlchemy direto neste schema
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     nome: str
-    email: EmailStr
+    email: str
     telefone: str | None
     cidade: str | None
     tipo: TipoUsuario
@@ -55,6 +85,23 @@ class UsuarioResposta(BaseModel):
     media_avaliacoes: float | None
     total_avaliacoes: int
     # Repare: NÃO existe campo de senha aqui. Ela nunca sai da API.
+
+
+class PerfilPublico(BaseModel):
+    """
+    O que QUALQUER pessoa pode ver de um prestador.
+    LGPD (art. 6º, III - necessidade): sem e-mail e sem telefone. O contato só
+    aparece para quem tem um pedido com o prestador.
+    """
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nome: str
+    cidade: str | None
+    bio: str | None
+    criado_em: datetime
+    media_avaliacoes: float | None
+    total_avaliacoes: int
 
 
 # ---------- Categoria ----------
@@ -211,3 +258,38 @@ class AvaliacoesDoPrestador(BaseModel):
     # Ex.: [{"ponto_forte": "pontualidade", "quantidade": 12}, ...] do mais citado ao menos citado
     pontos_fortes: list[ContagemPontoForte]
     avaliacoes: list[AvaliacaoResposta]
+
+
+# ---------- Privacidade (LGPD) ----------
+class ConsentimentoResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    tipo: TipoConsentimento
+    versao: str
+    aceito_em: datetime
+
+
+class ExportacaoDados(BaseModel):
+    """
+    LGPD art. 18, II e V: acesso e PORTABILIDADE.
+    Tudo o que o Home In Work guarda sobre a pessoa, num formato que outro
+    sistema consegue ler (JSON).
+    """
+    gerado_em: datetime
+    perfil: UsuarioResposta
+    consentimentos: list[ConsentimentoResposta]
+    servicos_oferecidos: list[ServicoResposta]
+    pedidos: list[PedidoResposta]
+    avaliacoes_feitas: list[AvaliacaoResposta]
+    avaliacoes_recebidas: list[AvaliacaoResposta]
+    sessoes_ativas: int
+
+
+class ConfirmacaoSenha(BaseModel):
+    senha: str
+
+
+class InformacoesPrivacidade(BaseModel):
+    versao_termos: str
+    contato_encarregado: str
+    dados_coletados: dict[str, str]
+    seus_direitos: dict[str, str]

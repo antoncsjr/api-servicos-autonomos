@@ -1,19 +1,20 @@
 """
-Testes de cadastro de usuários.
+Testes de cadastro de usuários e do perfil público.
 
 Todo teste segue o padrão AAA:
   Arrange (preparar) -> Act (agir) -> Assert (conferir o resultado)
 O nome do teste deve dizer o que ele garante, como uma frase.
 """
+from tests.conftest import ACEITES_LGPD
+
+
+def cadastro(**campos):
+    return {"nome": "Ana", "email": "ana@teste.com", "senha": "senha12345", "tipo": "cliente",
+            **ACEITES_LGPD, **campos}
 
 
 def test_cadastrar_usuario_retorna_201_e_os_dados(client):
-    resposta = client.post("/usuarios", json={
-        "nome": "Maria",
-        "email": "maria@teste.com",
-        "senha": "senha12345",
-        "tipo": "cliente",
-    })
+    resposta = client.post("/usuarios", json=cadastro(nome="Maria", email="maria@teste.com"))
 
     assert resposta.status_code == 201
     corpo = resposta.json()
@@ -32,30 +33,44 @@ def test_senha_nunca_aparece_na_resposta(criar_usuario):
 def test_nao_permite_email_repetido(client, criar_usuario):
     criar_usuario(email="repetido@teste.com")
 
-    resposta = client.post("/usuarios", json={
-        "nome": "Outro", "email": "repetido@teste.com", "senha": "senha12345", "tipo": "cliente",
-    })
+    resposta = client.post("/usuarios", json=cadastro(email="repetido@teste.com"))
 
     assert resposta.status_code == 409
 
 
 def test_senha_curta_e_recusada(client):
-    resposta = client.post("/usuarios", json={
-        "nome": "Ana", "email": "ana@teste.com", "senha": "123", "tipo": "cliente",
-    })
-
-    assert resposta.status_code == 422
+    assert client.post("/usuarios", json=cadastro(senha="123")).status_code == 422
 
 
 def test_email_invalido_e_recusado(client):
-    resposta = client.post("/usuarios", json={
-        "nome": "Ana", "email": "isso-nao-e-email", "senha": "senha12345", "tipo": "cliente",
-    })
-
-    assert resposta.status_code == 422
+    assert client.post("/usuarios", json=cadastro(email="isso-nao-e-email")).status_code == 422
 
 
-def test_buscar_usuario_inexistente_retorna_404(client):
-    resposta = client.get("/usuarios/999")
+# ---------- Perfil público ----------
+def test_perfil_publico_do_prestador_nao_mostra_contato(client, criar_usuario):
+    """LGPD: e-mail e telefone NÃO podem ser públicos."""
+    prestador = criar_usuario("prestador", email="joao@teste.com", telefone="81999999999", cidade="Recife")
 
-    assert resposta.status_code == 404
+    resposta = client.get(f"/prestadores/{prestador['id']}")
+
+    assert resposta.status_code == 200
+    perfil = resposta.json()
+    assert perfil["cidade"] == "Recife"
+    assert "email" not in perfil
+    assert "telefone" not in perfil
+
+
+def test_cliente_nao_tem_perfil_publico(client, criar_usuario):
+    cliente = criar_usuario("cliente", email="ana@teste.com")
+
+    assert client.get(f"/prestadores/{cliente['id']}").status_code == 404
+
+
+def test_prestador_inexistente_retorna_404(client):
+    assert client.get("/prestadores/999").status_code == 404
+
+
+def test_rota_antiga_que_expunha_contatos_nao_existe_mais(client, criar_usuario):
+    usuario = criar_usuario()
+
+    assert client.get(f"/usuarios/{usuario['id']}").status_code in (404, 405)
