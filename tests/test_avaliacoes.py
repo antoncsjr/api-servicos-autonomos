@@ -1,7 +1,7 @@
 """Testes das avaliações e da média do prestador."""
 import pytest
 
-from tests.conftest import AMANHA, mudar_status
+from tests.conftest import AMANHA, levar_ate_em_andamento, mudar_status
 
 
 def avaliar(client, pedido_id, headers, nota=5, comentario="Excelente!", pontos_fortes=None):
@@ -17,8 +17,9 @@ def concluir_novo_pedido(client, servico_id, headers_cliente, headers_prestador)
     pedido = client.post("/pedidos", headers=headers_cliente, json={
         "servico_id": servico_id, "data_desejada": AMANHA, "endereco": "Rua das Flores, 123",
     }).json()
-    for proximo in ["aceito", "em_andamento", "concluido"]:
-        mudar_status(client, pedido["id"], proximo, headers_prestador)
+    levar_ate_em_andamento(client, pedido["id"], headers_prestador, headers_cliente)
+    mudar_status(client, pedido["id"], "aguardando_confirmacao", headers_prestador)
+    mudar_status(client, pedido["id"], "concluido", headers_cliente)
     return pedido
 
 

@@ -17,7 +17,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint, DateTime, Enum, ForeignKey, Numeric, String, Text, UniqueConstraint,
-    func, select, true,
+    false, func, select, true,
 )
 from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
@@ -184,8 +184,10 @@ class StatusPedido(str, enum.Enum):
     PENDENTE = "pendente"          # cliente pediu, prestador ainda não respondeu
     ACEITO = "aceito"              # prestador topou
     RECUSADO = "recusado"          # prestador não pode atender
-    EM_ANDAMENTO = "em_andamento"  # o serviço está sendo feito
-    CONCLUIDO = "concluido"        # terminou
+    EM_ANDAMENTO = "em_andamento"  # o prestador chegou e digitou o código do cliente
+    AGUARDANDO_CONFIRMACAO = "aguardando_confirmacao"  # prestador disse "terminei"; falta o cliente
+    EM_DISPUTA = "em_disputa"      # cliente contestou: pagamento retido até resolver
+    CONCLUIDO = "concluido"        # terminou (cliente confirmou, ou o prazo passou)
     CANCELADO = "cancelado"        # cliente desistiu
 
 
@@ -200,6 +202,23 @@ class Pedido(Base):
     # "Foto" do preço no momento do pedido. Se o prestador mudar o preço do serviço
     # amanhã, os pedidos antigos continuam com o valor que foi combinado.
     preco_no_pedido: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+
+    # ----- Início com código (prova de que o prestador esteve no local) -----
+    # 4 números que SÓ o cliente vê. O prestador pede ao chegar e digita no app dele.
+    codigo_inicio: Mapped[str | None] = mapped_column(String(4))
+    tentativas_codigo: Mapped[int] = mapped_column(default=0, server_default="0")
+
+    # ----- Linha do tempo: cada passo registrado com data e hora (em UTC) -----
+    # Se houver discordância, estes horários são PROVAS para os dois lados.
+    iniciado_em: Mapped[datetime | None] = mapped_column(DateTime)  # código digitado
+    finalizado_em: Mapped[datetime | None] = mapped_column(DateTime)  # prestador: "terminei"
+    prazo_confirmacao: Mapped[datetime | None] = mapped_column(DateTime)  # até quando o cliente responde
+    contestado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    motivo_contestacao: Mapped[str | None] = mapped_column(Text)
+    concluido_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # True = concluído porque o cliente não respondeu no prazo
+    concluido_automaticamente: Mapped[bool] = mapped_column(default=False, server_default=false())
+
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
