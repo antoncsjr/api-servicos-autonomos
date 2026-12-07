@@ -220,6 +220,11 @@ class PedidoResposta(BaseModel):
     prestador: UsuarioResumo
     criado_em: datetime
     atualizado_em: datetime
+    # Vazio enquanto o cliente não avaliou. O app usa isso para decidir se
+    # mostra o botão "Avaliar" ou a avaliação já feita.
+    # Entre aspas porque AvaliacaoResposta só é definida mais abaixo no arquivo
+    # (o model_rebuild() no final resolve isso).
+    avaliacao: "AvaliacaoResposta | None" = None
 
 
 # ---------- Avaliação ----------
@@ -333,3 +338,7 @@ class InformacoesPrivacidade(BaseModel):
     contato_encarregado: str
     dados_coletados: dict[str, str]
     seus_direitos: dict[str, str]
+
+
+# Agora que AvaliacaoResposta existe, o Pydantic consegue completar o PedidoResposta
+PedidoResposta.model_rebuild()
