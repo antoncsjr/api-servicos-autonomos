@@ -18,7 +18,7 @@ Por causa desse padrão, o campo se chama "username", mas nele vai o E-MAIL.
 """
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -65,7 +65,11 @@ def revogar_todas_as_sessoes(usuario_id: int, db: Session) -> None:
 
 
 @router.post("/login", response_model=schemas.Token)
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login(
+    request: Request,
+    form: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
     usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == form.username))
 
     # Mesma mensagem para "e-mail não existe" e "senha errada": assim um invasor
@@ -77,6 +81,7 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    request.state.usuario_id = usuario.id  # para o registro de acesso
     return emitir_tokens(usuario.id, db)
 
 

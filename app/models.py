@@ -61,6 +61,28 @@ class Usuario(Base):
     consentimentos: Mapped[list["Consentimento"]] = relationship(back_populates="usuario")
 
 
+class RegistroAcesso(Base):
+    """
+    Marco Civil da Internet (Lei nº 12.965/2014), art. 15: apps como o nosso
+    devem guardar os "registros de acesso" por 6 meses, em sigilo.
+    Pelo art. 5º, VIII, isso é: data e hora + endereço IP. Guardamos também a
+    porta de origem (hoje vários clientes dividem o mesmo IP, e a Justiça
+    pede a porta para identificar quem foi).
+
+    LGPD (minimização): guardamos SÓ isso. Nada de qual rota foi acessada,
+    conteúdo enviado etc. Esses registros nunca aparecem em nenhuma rota da
+    API: só podem ser entregues por ordem judicial.
+    """
+    __tablename__ = "registros_acesso"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    data_hora: Mapped[datetime] = mapped_column(DateTime, index=True)  # em UTC
+    ip: Mapped[str] = mapped_column(String(45))  # 45 caracteres cabe um IPv6
+    porta: Mapped[int | None]
+    # Vazio quando a requisição não tem usuário logado (ex.: tela inicial)
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
+
+
 class TipoConsentimento(str, enum.Enum):
     TERMOS_E_PRIVACIDADE = "termos_e_privacidade"
     DECLARACAO_MAIORIDADE = "declaracao_maioridade"

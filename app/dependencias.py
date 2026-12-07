@@ -6,7 +6,7 @@ Basta colocar no endpoint:   usuario: Usuario = Depends(get_usuario_atual)
 e o FastAPI lê o token, valida e entrega o usuário pronto. Se o token estiver
 faltando ou for inválido, a requisição é barrada com 401 e o endpoint nem roda.
 """
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
 def get_usuario_atual(
+    request: Request,
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> models.Usuario:
@@ -35,6 +36,8 @@ def get_usuario_atual(
     # A conta pode ter sido excluída depois que o token foi criado
     if usuario is None or usuario.anonimizado_em is not None:
         raise erro_credenciais
+    # Anota quem é, para o registro de acesso (app/registro_acesso.py)
+    request.state.usuario_id = usuario.id
     return usuario
 
 
