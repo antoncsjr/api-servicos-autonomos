@@ -38,6 +38,7 @@ app/
   schemas.py      -> formato do JSON que entra e sai (com validação)
   security.py     -> hash de senhas e tokens JWT
   dependencias.py -> descobre quem está logado a partir do token
+  regras_pedido.py-> máquina de estados do pedido (quem pode mudar para qual status)
   routers/        -> endpoints separados por assunto
 tests/
   conftest.py     -> preparação compartilhada (banco de teste, login, etc.)
@@ -54,6 +55,6 @@ uploads/          -> fotos enviadas (não vai para o Git)
 - [x] Busca de serviços por categoria e cidade
 - [x] Login com JWT e rotas protegidas (prestador só mexe nos próprios serviços)
 - [x] Testes automatizados (pytest)
-- [ ] Pedidos: cliente solicita, prestador aceita/recusa
+- [x] Pedidos: cliente solicita, prestador aceita/recusa (máquina de estados)
 - [ ] Avaliações
 - [ ] Trocar SQLite por PostgreSQL + migrations (Alembic)

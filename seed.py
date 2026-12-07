@@ -1,0 +1,78 @@
+"""
+Seed = "semente": preenche o banco com dados de TESTE para usar no /docs.
+
+Rode com:   python seed.py
+
+Pode rodar quantas vezes quiser: ele só cria o que ainda não existe
+(isso se chama ser "idempotente").
+
+Usuários de teste criados (senha de todos: senha12345):
+    joao@teste.com   -> prestador
+    ana@teste.com    -> cliente
+"""
+from decimal import Decimal
+
+from sqlalchemy import select
+
+from app import models
+from app.database import Base, SessionLocal, engine
+from app.security import gerar_hash_senha
+
+SENHA_TESTE = "senha12345"
+
+
+def buscar_ou_criar_usuario(db, email, **dados):
+    usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
+    if usuario:
+        print(f"  já existe: {email}")
+        return usuario
+    usuario = models.Usuario(email=email, senha_hash=gerar_hash_senha(SENHA_TESTE), **dados)
+    db.add(usuario)
+    db.flush()  # manda para o banco agora, para o usuário ganhar um id
+    print(f"  criado:    {email} ({dados['tipo'].value})")
+    return usuario
+
+
+def main():
+    Base.metadata.create_all(bind=engine)  # garante que todas as tabelas existem
+    with SessionLocal() as db:
+        print("Usuários:")
+        joao = buscar_ou_criar_usuario(
+            db, "joao@teste.com", nome="João Silva", tipo=models.TipoUsuario.PRESTADOR,
+            telefone="81999999999", cidade="Recife", bio="Eletricista há 10 anos",
+        )
+        buscar_ou_criar_usuario(
+            db, "ana@teste.com", nome="Ana Souza", tipo=models.TipoUsuario.CLIENTE,
+            telefone="81988888888", cidade="Recife",
+        )
+
+        print("Categoria:")
+        eletrica = db.scalar(select(models.Categoria).where(models.Categoria.nome == "Elétrica"))
+        if not eletrica:
+            eletrica = models.Categoria(nome="Elétrica")
+            db.add(eletrica)
+            db.flush()
+            print("  criada:    Elétrica")
+        else:
+            print("  já existe: Elétrica")
+
+        print("Serviço:")
+        if not db.scalar(select(models.Servico).where(models.Servico.prestador_id == joao.id)):
+            db.add(models.Servico(
+                titulo="Instalação de chuveiro",
+                descricao="Instalação completa com troca de resistência",
+                preco=Decimal("120.00"),
+                unidade_preco=models.UnidadePreco.POR_SERVICO,
+                prestador_id=joao.id,
+                categoria_id=eletrica.id,
+            ))
+            print("  criado:    Instalação de chuveiro (do João)")
+        else:
+            print("  o João já tem serviço cadastrado")
+
+        db.commit()  # grava tudo de uma vez
+    print("Pronto!")
+
+
+if __name__ == "__main__":
+    main()
