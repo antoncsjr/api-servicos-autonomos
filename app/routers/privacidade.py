@@ -53,6 +53,10 @@ def informacoes_de_privacidade():
                 "Combinar o serviço. Visíveis só para o cliente e o prestador do pedido. "
                 "Ao excluir a conta, o texto das suas mensagens é apagado."
             ),
+            "pagamentos": (
+                "Valor, taxa e situação do pagamento de cada pedido (guardados por obrigação fiscal). "
+                "Dados de cartão e Pix ficam só com o intermediador de pagamento: o Home In Work não os recebe."
+            ),
         },
         seus_direitos={
             "acessar": "GET /auth/me",

@@ -150,9 +150,26 @@ def pedido(client, servico, cliente_logado):
     return resposta.json()
 
 
-def levar_ate_em_andamento(client, pedido_id, headers_prestador, headers_cliente):
-    """Aceita e inicia com o código, como na vida real: o cliente "passa" o código."""
+def pagar(client, pedido_id, headers_cliente):
+    """
+    O cliente paga pelo intermediador SIMULADO, como no app: pede o link e
+    "aperta pagar" na página do intermediador. Devolve o id da cobrança.
+    """
+    resposta = client.post(f"/pedidos/{pedido_id}/pagamento", headers=headers_cliente)
+    assert resposta.status_code == 200, resposta.text
+    id_externo = resposta.json()["link_pagamento"].rsplit("/", 1)[-1]
+    assert client.post(f"/pagamentos/simulado/{id_externo}").status_code == 200
+    return id_externo
+
+
+def aceitar_e_pagar(client, pedido_id, headers_prestador, headers_cliente):
     mudar_status(client, pedido_id, "aceito", headers_prestador)
+    return pagar(client, pedido_id, headers_cliente)
+
+
+def levar_ate_em_andamento(client, pedido_id, headers_prestador, headers_cliente):
+    """Aceita, o cliente paga e o prestador inicia com o código que o cliente "passa"."""
+    aceitar_e_pagar(client, pedido_id, headers_prestador, headers_cliente)
     codigo = client.get(f"/pedidos/{pedido_id}", headers=headers_cliente).json()["codigo_inicio"]
     resposta = client.post(f"/pedidos/{pedido_id}/iniciar", json={"codigo": codigo}, headers=headers_prestador)
     assert resposta.status_code == 200, resposta.text

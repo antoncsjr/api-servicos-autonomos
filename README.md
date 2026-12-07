@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-210%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-232%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -27,10 +27,11 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Gestão dos serviços** pelo próprio prestador: editar preço e descrição, desativar e reativar
 - **Busca** de serviços por categoria e cidade, com ordenação pelos mais bem avaliados
 - **Pedidos** com ciclo de vida controlado por uma máquina de estados
+- **Pagamento** com taxa de 5% do app, dinheiro retido até a conclusão e aviso assinado do intermediador
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
-- **210 testes automatizados** (unidade, integração e migrations) com pytest
+- **232 testes automatizados** (unidade, integração e migrations) com pytest
 
 ## Privacidade e LGPD
 
@@ -93,6 +94,29 @@ stateDiagram-v2
     cancelado --> [*]
 ```
 
+### Pagamento com taxa, sem como burlar
+
+O cliente paga o preço anunciado; o Home In Work fica com **5%**, descontados do valor do prestador
+(ex.: serviço de R$ 120,00 → prestador recebe R$ 114,00). A taxa é calculada e **congelada no pedido**,
+então o prestador vê quanto recebe antes de aceitar. As regras ficam em [app/pagamentos.py](app/pagamentos.py).
+
+```mermaid
+stateDiagram-v2
+    [*] --> aguardando: cliente pede o link (depois do aceite)
+    aguardando --> retido: aviso ASSINADO do intermediador
+    aguardando --> cancelado: pedido cancelado antes de pagar
+    retido --> liberado: pedido concluído (cliente ou prazo de 48h)
+    retido --> devolvido: pedido cancelado
+```
+
+- O **valor** é calculado no servidor; o app nunca diz quanto custa nem que "já pagou".
+- Só o intermediador marca como pago, com um aviso (**webhook**) assinado por HMAC-SHA256.
+  Assinatura errada, valor diferente ou cobrança desconhecida: recusado. Aviso repetido: ignorado.
+- O **código de início só aparece depois do pagamento**: o prestador nunca vai até um serviço não pago.
+- Ninguém "aperta liberar": o dinheiro segue o status do pedido, num único lugar (`sincronizar_pagamentos`).
+- Por enquanto o intermediador é **simulado** (página de pagamento de teste). Para usar Mercado Pago ou
+  Asaas, basta escrever outra classe com os mesmos métodos de `ProvedorSimulado`.
+
 ### Início e conclusão justos para os dois lados
 
 - **Código de início:** ao aceitar, a API sorteia um código de 4 dígitos (`secrets`) que **só o cliente vê**.
@@ -151,6 +175,9 @@ erDiagram
 | PATCH | `/pedidos/{id}/status` | participantes | Aceitar, recusar, cancelar, "terminei" e confirmar a conclusão |
 | POST | `/pedidos/{id}/iniciar` | prestador do pedido | Inicia o serviço com o código que o cliente passa pessoalmente |
 | POST | `/pedidos/{id}/contestar` | cliente do pedido | Contesta o "terminei" com um motivo (pagamento fica retido) |
+| POST | `/pedidos/{id}/pagamento` | cliente do pedido | Cria a cobrança (pedido aceito) e devolve o link de pagamento |
+| GET | `/pagamentos/taxa` | público | Taxa atual do Home In Work |
+| POST | `/pagamentos/webhook/{provedor}` | intermediador | Aviso assinado de pagamento aprovado |
 | POST | `/pedidos/{id}/avaliacao` | cliente do pedido | Avalia um pedido concluído (nota, comentário e pontos fortes) |
 | GET | `/prestadores/{id}/avaliacoes` | público | Média, pontos fortes mais citados e lista de avaliações |
 | GET | `/pedidos/{id}/mensagens` | participantes | Conversa do pedido (`?depois_de=` traz só as novas) |

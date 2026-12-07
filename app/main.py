@@ -15,7 +15,8 @@ from fastapi.staticfiles import StaticFiles
 
 from app.registro_acesso import registrar_acesso
 from app.routers import (
-    auth, avaliacoes, categorias, mensagens, pedidos, prestadores, privacidade, servicos, timeline, usuarios,
+    auth, avaliacoes, categorias, mensagens, pagamentos, pedidos, prestadores, privacidade, servicos, timeline,
+    usuarios,
 )
 
 app = FastAPI(
@@ -26,7 +27,7 @@ app = FastAPI(
         "API do app **Home In Work**: conecta clientes a prestadores de serviço autônomos.\n\n"
         "Construída seguindo a LGPD (Lei nº 13.709/2018). Veja `GET /privacidade`."
     ),
-    version="0.9.0",
+    version="0.10.0",
 )
 
 app.include_router(auth.router)
@@ -39,6 +40,7 @@ app.include_router(pedidos.router)
 app.include_router(avaliacoes.router)
 app.include_router(timeline.router)
 app.include_router(mensagens.router)
+app.include_router(pagamentos.router)
 
 # Deixa as fotos enviadas acessíveis em http://127.0.0.1:8000/uploads/<arquivo>
 Path("uploads").mkdir(exist_ok=True)

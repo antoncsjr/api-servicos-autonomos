@@ -11,7 +11,9 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.models import PontoForte, StatusPedido, TipoConsentimento, TipoUsuario, UnidadePreco
+from app.models import (
+    PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, TipoUsuario, UnidadePreco,
+)
 
 
 # ---------- Login ----------
@@ -231,6 +233,29 @@ class ServicoResumo(BaseModel):
     titulo: str
 
 
+class PagamentoResumo(BaseModel):
+    """Situação do dinheiro do pedido (sem o número interno da cobrança)."""
+    model_config = ConfigDict(from_attributes=True)
+
+    status: StatusPagamento
+    valor: Decimal
+    criado_em: datetime
+    pago_em: datetime | None
+    liberado_em: datetime | None
+    devolvido_em: datetime | None
+
+
+class CobrancaResposta(BaseModel):
+    """Resposta do "quero pagar": o link onde o cliente paga e o pedido atualizado."""
+    link_pagamento: str
+    pedido: "PedidoResposta"
+
+
+class TaxaPlataforma(BaseModel):
+    percentual: Decimal
+    descricao: str
+
+
 class PedidoResposta(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -239,7 +264,13 @@ class PedidoResposta(BaseModel):
     data_desejada: datetime
     endereco: str
     observacoes: str | None
-    preco_no_pedido: Decimal
+    preco_no_pedido: Decimal  # o que o cliente paga
+    # Taxa do Home In Work (sai da parte do prestador) e o que sobra para ele
+    taxa_percentual: Decimal
+    valor_taxa: Decimal
+    valor_prestador: Decimal
+    # Vazio enquanto o cliente não pediu para pagar
+    pagamento: PagamentoResumo | None = None
     servico: ServicoResumo
     cliente: UsuarioResumo
     prestador: UsuarioResumo
@@ -432,3 +463,4 @@ class InformacoesPrivacidade(BaseModel):
 
 # Agora que AvaliacaoResposta existe, o Pydantic consegue completar o PedidoResposta
 PedidoResposta.model_rebuild()
+CobrancaResposta.model_rebuild()
