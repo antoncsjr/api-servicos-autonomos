@@ -92,6 +92,16 @@ class UsuarioResposta(BaseModel):
 class CategoriaCriar(BaseModel):
     nome: str = Field(min_length=2, max_length=80)
 
+    # Arruma o nome ANTES de salvar: "  pintura   de  parede " -> "Pintura de parede".
+    # Assim a lista do app fica bonita e padronizada, não importa como foi digitado.
+    @field_validator("nome")
+    @classmethod
+    def arrumar_nome(cls, valor: str) -> str:
+        valor = " ".join(valor.split())  # tira espaços das pontas e os repetidos no meio
+        if len(valor) < 2:
+            raise ValueError("Escreva o nome da categoria (pelo menos 2 letras)")
+        return valor[0].upper() + valor[1:]  # só a 1ª letra maiúscula; o resto fica como digitado
+
 
 class CategoriaResposta(BaseModel):
     model_config = ConfigDict(from_attributes=True)
