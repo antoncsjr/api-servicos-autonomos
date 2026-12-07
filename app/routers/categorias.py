@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
-from app.dependencias import get_prestador_atual
+from app.dependencias import get_usuario_atual
 
 router = APIRouter(prefix="/categorias", tags=["Categorias"])
 
@@ -49,7 +49,7 @@ def criar_categoria(
     dados: schemas.CategoriaCriar,
     response: Response,
     # Só prestador logado: cliente não cadastra serviço, então não precisa criar categoria
-    _prestador: models.Usuario = Depends(get_prestador_atual),
+    _prestador: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     # A tabela de categorias é pequena (dezenas de linhas), então dá para

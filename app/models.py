@@ -25,11 +25,6 @@ from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 from app.database import Base
 
 
-class TipoUsuario(str, enum.Enum):
-    CLIENTE = "cliente"
-    PRESTADOR = "prestador"
-
-
 class UnidadePreco(str, enum.Enum):
     """Como o prestador cobra. Ex.: R$ 50 'por_hora' ou R$ 200 'por_servico'."""
     POR_HORA = "por_hora"
@@ -39,6 +34,12 @@ class UnidadePreco(str, enum.Enum):
 
 
 class Usuario(Base):
+    """
+    UMA conta por pessoa. Não existe "conta de cliente" e "conta de prestador":
+    qualquer pessoa pode contratar e também oferecer serviços (um eletricista
+    também contrata uma diarista). Quem é cliente ou prestador é decidido em
+    CADA PEDIDO: quem pediu é o cliente dele; o dono do serviço é o prestador.
+    """
     __tablename__ = "usuarios"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -48,8 +49,7 @@ class Usuario(Base):
     senha_hash: Mapped[str] = mapped_column(String(255))
     telefone: Mapped[str | None] = mapped_column(String(20))
     cidade: Mapped[str | None] = mapped_column(String(100))
-    tipo: Mapped[TipoUsuario] = mapped_column(Enum(TipoUsuario))
-    bio: Mapped[str | None] = mapped_column(Text)  # "sobre mim" do prestador
+    bio: Mapped[str | None] = mapped_column(Text)  # "sobre mim", aparece no perfil de quem oferece serviços
     # Caminho da foto de rosto (ex.: "/uploads/abc.jpg"). Vazio = o app mostra as iniciais.
     foto_perfil: Mapped[str | None] = mapped_column(String(255))
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
@@ -404,6 +404,12 @@ Usuario.servicos_concluidos = column_property(
     .where(Pedido.prestador_id == Usuario.id, Pedido.status == StatusPedido.CONCLUIDO)
     .correlate_except(Pedido)
     .scalar_subquery()
+)
+# Oferece serviços? = tem pelo menos um serviço cadastrado (mesmo que pausado).
+# Calculado, e não uma coluna "tipo": é impossível ficar "prestador sem serviço"
+# ou "com serviço mas marcado como cliente". EXISTS para no primeiro que achar.
+Usuario.oferece_servicos = column_property(
+    select(Servico.id).where(Servico.prestador_id == Usuario.id).correlate_except(Servico).exists()
 )
 Usuario.total_avaliacoes = column_property(
     select(func.count(Avaliacao.id))
