@@ -80,28 +80,12 @@ class UsuarioResposta(BaseModel):
     cidade: str | None
     tipo: TipoUsuario
     bio: str | None
+    foto_perfil: str | None
     criado_em: datetime
     # Calculados pelo banco (veja column_property em models.py). Para clientes, ficam vazios.
     media_avaliacoes: float | None
     total_avaliacoes: int
     # Repare: NÃO existe campo de senha aqui. Ela nunca sai da API.
-
-
-class PerfilPublico(BaseModel):
-    """
-    O que QUALQUER pessoa pode ver de um prestador.
-    LGPD (art. 6º, III - necessidade): sem e-mail e sem telefone. O contato só
-    aparece para quem tem um pedido com o prestador.
-    """
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    nome: str
-    cidade: str | None
-    bio: str | None
-    criado_em: datetime
-    media_avaliacoes: float | None
-    total_avaliacoes: int
 
 
 # ---------- Categoria ----------
@@ -132,17 +116,42 @@ class ServicoCriar(BaseModel):
     categoria_id: int
 
 
+class ServicoAtualizar(BaseModel):
+    """
+    Tudo opcional: o prestador manda só o que quer mudar.
+    Ex.: {"preco": "90.00"} muda só o preço. {"ativo": false} desativa o serviço.
+    """
+    titulo: str | None = Field(None, min_length=3, max_length=120)
+    descricao: str | None = None
+    preco: Decimal | None = Field(None, gt=0, max_digits=10, decimal_places=2)
+    unidade_preco: UnidadePreco | None = None
+    categoria_id: int | None = None
+    ativo: bool | None = None
+
+    # "Não enviar" o campo = não mudar. Mas enviar null num campo obrigatório
+    # (ex.: {"preco": null}) é erro: um serviço não pode ficar sem preço.
+    # A descrição fica de fora: ela pode ser apagada com null.
+    @field_validator("titulo", "preco", "unidade_preco", "categoria_id", "ativo")
+    @classmethod
+    def nao_pode_ficar_vazio(cls, valor):
+        if valor is None:
+            raise ValueError("Este campo não pode ficar vazio")
+        return valor
+
+
 class PrestadorResumo(BaseModel):
-    """Versão curta do prestador, para aparecer dentro do serviço."""
+    """Versão curta do prestador, para aparecer dentro do serviço (cartão da busca)."""
     model_config = ConfigDict(from_attributes=True)
     id: int
     nome: str
     cidade: str | None
+    foto_perfil: str | None
     media_avaliacoes: float | None
     total_avaliacoes: int
 
 
-class ServicoResposta(BaseModel):
+class ServicoNoPerfil(BaseModel):
+    """Serviço dentro do perfil: igual ao ServicoResposta, mas sem repetir o prestador."""
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -150,9 +159,14 @@ class ServicoResposta(BaseModel):
     descricao: str | None
     preco: Decimal
     unidade_preco: UnidadePreco
+    ativo: bool
     categoria: CategoriaResposta
-    prestador: PrestadorResumo
     fotos: list[FotoResposta]
+
+
+class ServicoResposta(ServicoNoPerfil):
+    # Herança: tem todos os campos do ServicoNoPerfil + o resumo do prestador
+    prestador: PrestadorResumo
 
 
 # ---------- Pedido ----------
@@ -258,6 +272,32 @@ class AvaliacoesDoPrestador(BaseModel):
     # Ex.: [{"ponto_forte": "pontualidade", "quantidade": 12}, ...] do mais citado ao menos citado
     pontos_fortes: list[ContagemPontoForte]
     avaliacoes: list[AvaliacaoResposta]
+
+
+# ---------- Perfil do prestador ----------
+class PerfilPrestador(BaseModel):
+    """
+    TUDO o que a tela de perfil do app precisa, numa chamada só.
+    No celular (ainda mais no 4G), cada ida à internet demora: uma chamada
+    em vez de três deixa a tela abrindo bem mais rápido.
+
+    LGPD (art. 6º, III - necessidade): sem e-mail e sem telefone. O contato só
+    aparece para quem tem um pedido com o prestador.
+    """
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nome: str
+    cidade: str | None
+    bio: str | None
+    foto_perfil: str | None
+    criado_em: datetime  # o app mostra "No Home In Work desde dez/2026"
+    media_avaliacoes: float | None
+    total_avaliacoes: int
+    servicos_concluidos: int
+    pontos_fortes: list[ContagemPontoForte]  # do mais citado ao menos citado
+    servicos: list[ServicoNoPerfil]  # só os ativos
+    ultimas_avaliacoes: list[AvaliacaoResposta]  # a lista completa fica em /prestadores/{id}/avaliacoes
 
 
 # ---------- Privacidade (LGPD) ----------
