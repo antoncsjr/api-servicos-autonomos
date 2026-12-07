@@ -20,14 +20,15 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app import config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.security import (
-    agora_utc, criar_token_acesso, gerar_refresh_token, hash_refresh_token, verificar_senha,
+    agora_utc, criar_token_acesso, gerar_hash_senha, gerar_refresh_token, hash_refresh_token,
+    verificar_senha,
 )
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
@@ -129,3 +130,31 @@ def logout(dados: schemas.RefreshTokenEntrada, db: Session = Depends(get_db)):
 def meus_dados(usuario: models.Usuario = Depends(get_usuario_atual)):
     """Devolve os dados de quem está logado. Ótimo para testar se o token funciona."""
     return usuario
+
+
+@router.post("/trocar-senha", response_model=schemas.Token)
+def trocar_senha(
+    dados: schemas.TrocaSenha,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    Troca a senha e DERRUBA todas as sessões abertas (outros celulares, tablets...).
+    Por quê? Muita gente troca a senha justamente porque desconfia que alguém
+    entrou na conta: esse "alguém" precisa ser expulso na hora.
+
+    Este aparelho continua logado: a resposta traz um par de tokens novo.
+    """
+    if not verificar_senha(dados.senha_atual, usuario.senha_hash):
+        # 400 (e não 401): 401 significaria "sessão inválida", e o app tentaria
+        # renovar o token ou mandaria a pessoa para o login sem motivo
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Senha atual incorreta")
+
+    usuario.senha_hash = gerar_hash_senha(dados.nova_senha)
+    # APAGAMOS as sessões antigas, em vez de só marcar como revogadas. Por quê?
+    # Um token revogado que aparece de novo é tratado como ROUBO (veja /refresh) e
+    # derruba TODAS as sessões. Aí, quando o aparelho do invasor tentasse renovar,
+    # derrubaria também a sessão nova do dono! Apagado, o token só vira "inválido".
+    db.execute(delete(models.RefreshToken).where(models.RefreshToken.usuario_id == usuario.id))
+    db.commit()  # grava a senha nova e a limpeza das sessões juntas
+    return emitir_tokens(usuario.id, db)
