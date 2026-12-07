@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-80%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-89%20passando-brightgreen)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
 
@@ -17,6 +17,8 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 
 - **Cadastro** de clientes e prestadores, com senha protegida por hash (bcrypt)
 - **Login com JWT** e rotas protegidas por perfil (cliente / prestador)
+- **Refresh token** com rotação e detecção de reuso: o usuário continua logado no app por
+  semanas, e um token roubado derruba todas as sessões
 - **Serviços** com preço e forma de cobrança (por hora, dia, serviço ou m²)
 - **Portfólio**: upload de fotos de trabalhos já feitos, com validação de tipo e tamanho
 - **Busca** de serviços por categoria e cidade, com ordenação pelos mais bem avaliados
@@ -24,7 +26,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
-- **80 testes automatizados** (unidade, integração e migrations) com pytest
+- **89 testes automatizados** (unidade, integração e migrations) com pytest
 
 ## Tecnologias
 
@@ -76,7 +78,9 @@ erDiagram
 |---|---|---|---|
 | POST | `/usuarios` | público | Cadastro de cliente ou prestador |
 | GET | `/usuarios/{id}` | público | Dados de um usuário |
-| POST | `/auth/login` | público | Troca e-mail e senha por um token JWT |
+| POST | `/auth/login` | público | Troca e-mail e senha por um access token (30 min) e um refresh token (30 dias) |
+| POST | `/auth/refresh` | público | Troca um refresh token por um par novo (cada refresh token vale uma vez) |
+| POST | `/auth/logout` | público | Cancela o refresh token do aparelho |
 | GET | `/auth/me` | logado | Dados de quem está logado |
 | GET | `/categorias` | público | Lista as categorias |
 | POST | `/categorias` | público* | Cria uma categoria |
@@ -167,7 +171,7 @@ seed.py             -> popula o banco com dados de teste
 
 **Próximos passos, pensando no app de celular:**
 
-- [ ] Refresh token (manter o usuário logado no app por semanas)
+- [x] Refresh token (manter o usuário logado no app por semanas)
 - [ ] Fotos de celular: suporte a HEIC, compressão automática e foto de perfil
 - [ ] Paginação das listas (rolagem infinita)
 - [ ] Busca por localização via GPS (prestadores perto de mim)

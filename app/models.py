@@ -56,6 +56,24 @@ class Usuario(Base):
     )
 
 
+class RefreshToken(Base):
+    """
+    Cada linha = uma "sessão" de um usuário em um aparelho.
+    Se a pessoa entrar pelo celular e pelo tablet, são duas linhas.
+    """
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Guardamos só o HASH: se alguém roubar o banco, não consegue usar os tokens
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expira_em: Mapped[datetime] = mapped_column(DateTime)
+    revogado_em: Mapped[datetime | None] = mapped_column(DateTime)  # preenchido no logout/troca
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    usuario: Mapped[Usuario] = relationship()
+
+
 class Categoria(Base):
     __tablename__ = "categorias"
 

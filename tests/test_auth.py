@@ -7,8 +7,11 @@ def test_login_com_dados_corretos_devolve_token(client, criar_usuario):
     resposta = client.post("/auth/login", data={"username": "joao@teste.com", "password": "senha12345"})
 
     assert resposta.status_code == 200
-    assert resposta.json()["token_type"] == "bearer"
-    assert resposta.json()["access_token"]
+    corpo = resposta.json()
+    assert corpo["token_type"] == "bearer"
+    assert corpo["access_token"]
+    assert corpo["refresh_token"]
+    assert corpo["expires_in"] == 30 * 60
 
 
 def test_login_com_senha_errada_retorna_401(client, criar_usuario):
