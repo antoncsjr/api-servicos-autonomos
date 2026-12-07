@@ -2,7 +2,7 @@
 Perfil do prestador: a "vitrine" dele no app.
 
 - GET    /prestadores/{id}  -> perfil completo, público (é o que o cliente vê)
-- PUT    /me/foto-perfil    -> o prestador envia ou troca a foto de rosto
+- PUT    /me/foto-perfil    -> qualquer usuário (cliente ou prestador) envia ou troca a foto
 - DELETE /me/foto-perfil    -> remove a foto
 - GET    /me/servicos       -> o prestador vê TODOS os serviços dele, inclusive os desativados
 """
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import arquivos, models, schemas
 from app.database import get_db
-from app.dependencias import get_prestador_atual
+from app.dependencias import get_prestador_atual, get_usuario_atual
 
 router = APIRouter(tags=["Perfil do prestador"])
 
@@ -94,10 +94,12 @@ def perfil_do_prestador(prestador_id: int, db: Session = Depends(get_db)):
     )
 
 
-@router.put("/me/foto-perfil", response_model=schemas.UsuarioResposta)
+# Foto de perfil: vale para TODOS (cliente e prestador). O cliente também tem
+# o próprio perfil no app, e o prestador gosta de ver o rosto de quem está contratando.
+@router.put("/me/foto-perfil", response_model=schemas.UsuarioResposta, tags=["Minha conta"])
 async def enviar_foto_perfil(
     arquivo: UploadFile = File(..., description="Imagem JPG, PNG ou WEBP de até 5 MB"),
-    prestador: models.Usuario = Depends(get_prestador_atual),
+    usuario: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     """
@@ -105,24 +107,24 @@ async def enviar_foto_perfil(
     Mandar de novo troca a foto, e a antiga é apagada do disco.
     """
     novo_caminho = await arquivos.salvar_imagem(arquivo)
-    caminho_antigo = prestador.foto_perfil
+    caminho_antigo = usuario.foto_perfil
 
-    prestador.foto_perfil = novo_caminho
+    usuario.foto_perfil = novo_caminho
     db.commit()
     # Só apagamos a antiga DEPOIS de gravar a nova no banco: se algo der errado
     # no meio do caminho, a pessoa não fica sem foto nenhuma.
     arquivos.apagar_imagem(caminho_antigo)
-    db.refresh(prestador)
-    return prestador
+    db.refresh(usuario)
+    return usuario
 
 
-@router.delete("/me/foto-perfil", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/me/foto-perfil", status_code=status.HTTP_204_NO_CONTENT, tags=["Minha conta"])
 def remover_foto_perfil(
-    prestador: models.Usuario = Depends(get_prestador_atual),
+    usuario: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
-    arquivos.apagar_imagem(prestador.foto_perfil)
-    prestador.foto_perfil = None
+    arquivos.apagar_imagem(usuario.foto_perfil)
+    usuario.foto_perfil = None
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

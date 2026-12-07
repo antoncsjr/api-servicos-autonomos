@@ -24,6 +24,15 @@ class Token(BaseModel):
     expires_in: int
 
 
+class TrocaSenha(BaseModel):
+    """
+    Pedimos a senha ATUAL de novo: se alguém pegar o celular desbloqueado da
+    pessoa, não consegue trocar a senha (e roubar a conta) sem saber a atual.
+    """
+    senha_atual: str
+    nova_senha: str = Field(min_length=8, description="Mínimo de 8 caracteres")
+
+
 class RefreshTokenEntrada(BaseModel):
     refresh_token: str
 
@@ -177,6 +186,12 @@ class ServicoNoPerfil(BaseModel):
 class ServicoResposta(ServicoNoPerfil):
     # Herança: tem todos os campos do ServicoNoPerfil + o resumo do prestador
     prestador: PrestadorResumo
+
+
+class ItemTimeline(BaseModel):
+    """Um cartão da tela de Início: um serviço que ganhou fotos novas de trabalhos."""
+    servico: ServicoResposta
+    ultima_foto_em: datetime  # quando o prestador postou a foto mais recente
 
 
 # ---------- Pedido ----------

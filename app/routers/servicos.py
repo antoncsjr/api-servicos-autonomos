@@ -7,8 +7,8 @@ token, nunca por um id enviado na requisição. Assim ninguém age em nome de ou
 """
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app import arquivos, models, schemas
@@ -34,8 +34,19 @@ def criar_servico(
     return servico
 
 
+def contem(coluna, palavra: str):
+    """
+    coluna ILIKE '%palavra%': "contém a palavra", sem ligar para maiúsculas.
+    Escapamos % e _ porque no LIKE eles são "curingas": sem isso, buscar "100%"
+    viraria "100 seguido de qualquer coisa".
+    """
+    escapada = palavra.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return coluna.ilike(f"%{escapada}%", escape="\\")
+
+
 @router.get("/servicos", response_model=list[schemas.ServicoResposta])
 def listar_servicos(
+    q: str | None = Query(None, max_length=100, description="Palavras-chave. Ex.: pintura parede"),
     categoria_id: int | None = None,
     cidade: str | None = None,
     ordenar: Literal["recentes", "melhor_avaliados"] = "recentes",
@@ -43,20 +54,32 @@ def listar_servicos(
 ):
     """
     Busca de serviços. Todos os filtros são opcionais:
-    /servicos?categoria_id=1&cidade=Recife&ordenar=melhor_avaliados
+    /servicos?q=pintura&cidade=Recife&ordenar=melhor_avaliados
+
+    Palavras-chave (q): CADA palavra precisa aparecer em algum lugar do serviço
+    (título, descrição, categoria ou nome do prestador). Assim "pintura parede"
+    acha "Pintura de parede", mas não acha "Pintura de carro".
     """
     consulta = (
         select(models.Servico)
         .join(models.Servico.prestador)
+        .join(models.Servico.categoria)
         .where(
             models.Usuario.anonimizado_em.is_(None),  # some quem excluiu a conta
             models.Servico.ativo.is_(True),  # some o que o prestador desativou
         )
     )
+    for palavra in (q or "").split():
+        consulta = consulta.where(or_(
+            contem(models.Servico.titulo, palavra),
+            contem(models.Servico.descricao, palavra),
+            contem(models.Categoria.nome, palavra),
+            contem(models.Usuario.nome, palavra),
+        ))
     if categoria_id is not None:
         consulta = consulta.where(models.Servico.categoria_id == categoria_id)
-    if cidade:
-        consulta = consulta.where(models.Usuario.cidade.ilike(cidade))
+    if cidade and cidade.strip():
+        consulta = consulta.where(models.Usuario.cidade.ilike(cidade.strip()))
 
     if ordenar == "melhor_avaliados":
         # nulls_last: prestadores ainda sem avaliação vão para o fim da lista
