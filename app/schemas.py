@@ -338,6 +338,42 @@ class ConsentimentoResposta(BaseModel):
     aceito_em: datetime
 
 
+# ---------- Chat do pedido ----------
+LIMITE_MENSAGEM = 2000
+
+
+class MensagemCriar(BaseModel):
+    texto: str = Field(max_length=LIMITE_MENSAGEM)
+
+    @field_validator("texto")
+    @classmethod
+    def nao_pode_ser_vazia(cls, valor: str) -> str:
+        valor = valor.strip()  # tira espaços e "enter" das pontas
+        if not valor:
+            raise ValueError("A mensagem está vazia")
+        return valor
+
+
+class MensagemResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    texto: str
+    autor_id: int  # o app compara com o próprio id para saber se a mensagem é "minha"
+    enviada_em: datetime
+    lida_em: datetime | None
+
+
+class NaoLidasDoPedido(BaseModel):
+    pedido_id: int
+    quantidade: int
+
+
+class MensagensNaoLidas(BaseModel):
+    """Para as "bolinhas vermelhas" do app: total na aba e quantas em cada pedido."""
+    total: int
+    por_pedido: list[NaoLidasDoPedido]
+
+
 class ExportacaoDados(BaseModel):
     """
     LGPD art. 18, II e V: acesso e PORTABILIDADE.
@@ -351,6 +387,7 @@ class ExportacaoDados(BaseModel):
     pedidos: list[PedidoResposta]
     avaliacoes_feitas: list[AvaliacaoResposta]
     avaliacoes_recebidas: list[AvaliacaoResposta]
+    mensagens_enviadas: list[MensagemResposta]
     sessoes_ativas: int
 
 

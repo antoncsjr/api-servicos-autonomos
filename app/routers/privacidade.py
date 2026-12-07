@@ -14,7 +14,7 @@ documentos (Termos, Política de Privacidade) e processos, com apoio jurídico.
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app import arquivos, config, models, schemas
@@ -46,6 +46,10 @@ def informacoes_de_privacidade():
             "fotos_de_trabalhos": "Portfólio público do prestador.",
             "foto_de_perfil": "Opcional. Mostrar o rosto do prestador no perfil público, para gerar confiança.",
             "avaliacoes": "Ajudar outros clientes a escolher. Exibidas apenas com o seu nome.",
+            "mensagens_do_chat": (
+                "Combinar o serviço. Visíveis só para o cliente e o prestador do pedido. "
+                "Ao excluir a conta, o texto das suas mensagens é apagado."
+            ),
         },
         seus_direitos={
             "acessar": "GET /auth/me",
@@ -111,6 +115,9 @@ def exportar_meus_dados(
         pedidos=pedidos,
         avaliacoes_feitas=avaliacoes_feitas,
         avaliacoes_recebidas=avaliacoes_recebidas,
+        mensagens_enviadas=db.scalars(
+            select(models.Mensagem).where(models.Mensagem.autor_id == usuario.id).order_by(models.Mensagem.id)
+        ).all(),
         sessoes_ativas=sessoes_ativas,
     )
 
@@ -169,7 +176,16 @@ def excluir_minha_conta(
             arquivos.apagar_imagem(foto.caminho)
             db.delete(foto)
 
-    # 4. Todas as sessões (refresh tokens) de todos os aparelhos
+    # 4. Mensagens do chat: o texto pode ter dados pessoais (endereço, telefone...).
+    # A mensagem continua existindo (a conversa da outra pessoa não fica "furada"),
+    # mas sem o conteúdo.
+    db.execute(
+        update(models.Mensagem)
+        .where(models.Mensagem.autor_id == usuario.id)
+        .values(texto="[mensagem apagada]")
+    )
+
+    # 5. Todas as sessões (refresh tokens) de todos os aparelhos
     db.execute(delete(models.RefreshToken).where(models.RefreshToken.usuario_id == usuario.id))
 
     db.commit()

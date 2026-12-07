@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-171%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-182%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -136,6 +136,10 @@ erDiagram
 | PATCH | `/pedidos/{id}/status` | participantes | Aceitar, recusar, iniciar, concluir ou cancelar |
 | POST | `/pedidos/{id}/avaliacao` | cliente do pedido | Avalia um pedido concluído (nota, comentário e pontos fortes) |
 | GET | `/prestadores/{id}/avaliacoes` | público | Média, pontos fortes mais citados e lista de avaliações |
+| GET | `/pedidos/{id}/mensagens` | participantes | Conversa do pedido (`?depois_de=` traz só as novas) |
+| POST | `/pedidos/{id}/mensagens` | participantes | Envia mensagem (fechado em pedido recusado ou cancelado) |
+| POST | `/pedidos/{id}/mensagens/lidas` | participantes | Marca como lidas as mensagens da outra pessoa |
+| GET | `/me/mensagens-nao-lidas` | logado | Total de mensagens não lidas e quantas em cada pedido |
 
 
 ## Como rodar
