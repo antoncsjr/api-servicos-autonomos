@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import cidades, models, schemas
 from app.database import get_db
 
 router = APIRouter(tags=["Timeline"])
@@ -56,7 +56,7 @@ def timeline(
         .offset((pagina - 1) * limite)  # página 2 pula os 20 primeiros, e assim por diante
     )
     if cidade and cidade.strip():
-        consulta = consulta.where(models.Usuario.cidade.ilike(cidade.strip()))
+        consulta = consulta.where(models.Usuario.cidade.ilike(cidades.para_filtro(cidade, uf)))
     if uf:
         consulta = consulta.where(models.Usuario.uf == uf.upper())
 

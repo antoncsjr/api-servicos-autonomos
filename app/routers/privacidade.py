@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import arquivos, config, models, schemas
+from app import arquivos, cidades, config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.routers.pedidos import para_resposta
@@ -85,6 +85,18 @@ def corrigir_meus_dados(
         em_uso = db.scalar(select(models.Usuario).where(models.Usuario.email == novo_email))
         if em_uso:
             raise HTTPException(status.HTTP_409_CONFLICT, "Este e-mail já está cadastrado")
+
+    # Mudou a cidade OU o estado? A combinação precisa existir na lista do IBGE.
+    # O que não veio na requisição é o que já está salvo (ex.: trocou só a cidade).
+    if "cidade" in alteracoes or "uf" in alteracoes:
+        cidade = alteracoes.get("cidade", usuario.cidade)
+        uf = alteracoes.get("uf", usuario.uf)
+        if not cidade or not uf:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escolha o estado e a cidade.")
+        try:
+            alteracoes["cidade"] = cidades.validar(cidade, uf)  # guarda o nome oficial
+        except ValueError as erro:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(erro)) from erro
 
     for campo, valor in alteracoes.items():
         setattr(usuario, campo, valor)

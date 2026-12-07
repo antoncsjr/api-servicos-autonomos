@@ -11,8 +11,9 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app import cidades
 from app.models import (
     PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
 )
@@ -79,6 +80,13 @@ def normalizar_cidade(valor: str) -> str:
     return valor
 
 
+class CidadeResposta(BaseModel):
+    """Uma cidade da lista do IBGE. id = código do município no IBGE."""
+    id: int
+    nome: str
+    uf: str
+
+
 class UsuarioCriar(BaseModel):
     nome: str = Field(min_length=2, max_length=120)
     email: EmailStr
@@ -123,6 +131,14 @@ class UsuarioCriar(BaseModel):
     def cidade_valida(cls, valor: str) -> str:
         return normalizar_cidade(valor)
 
+    # "after" = roda depois dos campos, quando já temos cidade E estado juntos.
+    # A cidade precisa existir NAQUELE estado (lista do IBGE) e é guardada com o
+    # nome oficial: "sao paulo" + SP -> "São Paulo".
+    @model_validator(mode="after")
+    def cidade_existe_no_estado(self):
+        self.cidade = cidades.validar(self.cidade, self.uf)
+        return self
+
     @field_validator("aceite_termos_e_privacidade", "declara_maior_de_18")
     @classmethod
     def precisa_ser_verdadeiro(cls, valor: bool, info) -> bool:
@@ -141,6 +157,8 @@ class UsuarioAtualizar(BaseModel):
     Todos os campos são opcionais: só muda o que for enviado.
     Mas telefone, cidade e estado, se enviados, não podem ser APAGADOS (null):
     são obrigatórios. Dá para trocar, não para deixar sem.
+    Se a cidade é da lista do IBGE é conferido na rota (PATCH /me), porque
+    pode precisar do estado que já está salvo (ex.: só a cidade foi enviada).
     """
     nome: str | None = Field(None, min_length=2, max_length=120)
     email: EmailStr | None = None
