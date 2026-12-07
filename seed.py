@@ -2,6 +2,7 @@
 Seed = "semente": preenche o banco com dados de TESTE para usar no /docs.
 
 Rode com:   python seed.py
+(o banco precisa estar migrado antes:  alembic upgrade head)
 
 Pode rodar quantas vezes quiser: ele só cria o que ainda não existe
 (isso se chama ser "idempotente").
@@ -16,7 +17,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from app import models
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal
 from app.security import gerar_hash_senha
 
 SENHA_TESTE = "senha12345"
@@ -35,7 +36,6 @@ def buscar_ou_criar_usuario(db, email, **dados):
 
 
 def main():
-    Base.metadata.create_all(bind=engine)  # garante que todas as tabelas existem
     with SessionLocal() as db:
         print("Usuários:")
         joao = buscar_ou_criar_usuario(
