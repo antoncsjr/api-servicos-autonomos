@@ -37,7 +37,7 @@ uploads/         -> fotos enviadas (não vai para o Git)
 - [x] Prestador cadastra serviços com preço e unidade (hora, dia, serviço, m²)
 - [x] Upload de fotos de trabalhos feitos
 - [x] Busca de serviços por categoria e cidade
-- [ ] Login com JWT e rotas protegidas
+- [x] Login com JWT e rotas protegidas (prestador só mexe nos próprios serviços)
 - [ ] Testes automatizados (pytest)
 - [ ] Pedidos: cliente solicita, prestador aceita/recusa
 - [ ] Avaliações

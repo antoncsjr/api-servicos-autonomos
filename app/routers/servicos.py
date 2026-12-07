@@ -1,9 +1,9 @@
 """
 Endpoints de serviços oferecidos pelos prestadores e das fotos de trabalhos.
 
-ATENÇÃO: por enquanto o prestador é informado pelo id na URL.
-Na próxima etapa (login com JWT) a API vai descobrir sozinha QUEM está logado,
-e um prestador não vai conseguir criar serviço em nome de outro.
+Rotas de LEITURA (listar/buscar) são públicas: qualquer um pode ver os serviços.
+Rotas de ESCRITA exigem login como prestador, e o prestador é descoberto pelo
+token, nunca por um id enviado na requisição. Assim ninguém age em nome de outro.
 """
 import uuid
 from pathlib import Path
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
+from app.dependencias import get_prestador_atual
 
 router = APIRouter(tags=["Serviços"])
 
@@ -22,21 +23,16 @@ TIPOS_IMAGEM_PERMITIDOS = {"image/jpeg": ".jpg", "image/png": ".png", "image/web
 TAMANHO_MAXIMO = 5 * 1024 * 1024  # 5 MB
 
 
-@router.post(
-    "/prestadores/{prestador_id}/servicos",
-    response_model=schemas.ServicoResposta,
-    status_code=status.HTTP_201_CREATED,
-)
-def criar_servico(prestador_id: int, dados: schemas.ServicoCriar, db: Session = Depends(get_db)):
-    prestador = db.get(models.Usuario, prestador_id)
-    if not prestador:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestador não encontrado")
-    if prestador.tipo != models.TipoUsuario.PRESTADOR:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Apenas prestadores podem cadastrar serviços")
+@router.post("/servicos", response_model=schemas.ServicoResposta, status_code=status.HTTP_201_CREATED)
+def criar_servico(
+    dados: schemas.ServicoCriar,
+    prestador: models.Usuario = Depends(get_prestador_atual),
+    db: Session = Depends(get_db),
+):
     if not db.get(models.Categoria, dados.categoria_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Categoria não encontrada")
 
-    servico = models.Servico(**dados.model_dump(), prestador_id=prestador_id)
+    servico = models.Servico(**dados.model_dump(), prestador_id=prestador.id)
     db.add(servico)
     db.commit()
     db.refresh(servico)
@@ -75,11 +71,15 @@ async def enviar_foto(
     servico_id: int,
     arquivo: UploadFile = File(..., description="Imagem JPG, PNG ou WEBP de até 5 MB"),
     legenda: str | None = Form(None),
+    prestador: models.Usuario = Depends(get_prestador_atual),
     db: Session = Depends(get_db),
 ):
     servico = db.get(models.Servico, servico_id)
     if not servico:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Serviço não encontrado")
+    # Regra de "dono": só quem criou o serviço pode adicionar fotos nele
+    if servico.prestador_id != prestador.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Este serviço não é seu")
 
     # Nunca confie no arquivo que o usuário manda: validamos tipo e tamanho
     extensao = TIPOS_IMAGEM_PERMITIDOS.get(arquivo.content_type)

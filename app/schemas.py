@@ -14,6 +14,12 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from app.models import TipoUsuario, UnidadePreco
 
 
+# ---------- Login ----------
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
 # ---------- Usuário ----------
 class UsuarioCriar(BaseModel):
     nome: str = Field(min_length=2, max_length=120)
