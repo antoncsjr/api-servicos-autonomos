@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from app import models
 from app.security import agora_utc
-from tests.conftest import levar_ate_em_andamento, mudar_status
+from tests.conftest import aceitar_e_pagar, levar_ate_em_andamento, mudar_status
 
 
 def ver(client, pedido_id, headers):
@@ -29,7 +29,7 @@ def codigo_errado(certo):
 def test_codigo_aparece_so_para_o_cliente(client, pedido, prestador_logado, cliente_logado):
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
-    mudar_status(client, pedido["id"], "aceito", headers_prestador)
+    aceitar_e_pagar(client, pedido["id"], headers_prestador, headers_cliente)
 
     codigo = ver(client, pedido["id"], headers_cliente)["codigo_inicio"]
 
@@ -60,7 +60,7 @@ def test_nao_inicia_sem_codigo_pelo_patch(client, pedido, prestador_logado):
 def test_codigo_errado_nao_inicia(client, pedido, prestador_logado, cliente_logado):
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
-    mudar_status(client, pedido["id"], "aceito", headers_prestador)
+    aceitar_e_pagar(client, pedido["id"], headers_prestador, headers_cliente)
     certo = ver(client, pedido["id"], headers_cliente)["codigo_inicio"]
 
     resposta = iniciar(client, pedido["id"], codigo_errado(certo), headers_prestador)
@@ -73,7 +73,7 @@ def test_codigo_errado_nao_inicia(client, pedido, prestador_logado, cliente_loga
 def test_muitos_erros_trocam_o_codigo(client, pedido, prestador_logado, cliente_logado):
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
-    mudar_status(client, pedido["id"], "aceito", headers_prestador)
+    aceitar_e_pagar(client, pedido["id"], headers_prestador, headers_cliente)
     antigo = ver(client, pedido["id"], headers_cliente)["codigo_inicio"]
 
     respostas = [iniciar(client, pedido["id"], codigo_errado(antigo), headers_prestador) for _ in range(5)]
@@ -87,7 +87,7 @@ def test_muitos_erros_trocam_o_codigo(client, pedido, prestador_logado, cliente_
 def test_cliente_nao_inicia(client, pedido, prestador_logado, cliente_logado):
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
-    mudar_status(client, pedido["id"], "aceito", headers_prestador)
+    aceitar_e_pagar(client, pedido["id"], headers_prestador, headers_cliente)
     codigo = ver(client, pedido["id"], headers_cliente)["codigo_inicio"]
 
     assert iniciar(client, pedido["id"], codigo, headers_cliente).status_code == 403
