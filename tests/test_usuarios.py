@@ -78,3 +78,28 @@ def test_rota_antiga_que_expunha_contatos_nao_existe_mais(client, criar_usuario)
     usuario = criar_usuario()
 
     assert client.get(f"/usuarios/{usuario['id']}").status_code in (404, 405)
+
+# ---------- E-mail sem diferença de maiúsculas ----------
+def test_email_e_guardado_em_minusculas(client):
+    resposta = client.post("/usuarios", json=cadastro(email="  Maria.Silva@Teste.COM "))
+    assert resposta.status_code == 201
+    assert resposta.json()["email"] == "maria.silva@teste.com"
+
+
+def test_mesmo_email_com_maiusculas_nao_cria_conta_dupla(client):
+    client.post("/usuarios", json=cadastro(email="ana@teste.com"))
+    assert client.post("/usuarios", json=cadastro(email="ANA@teste.com")).status_code == 409
+
+
+def test_login_aceita_email_com_maiusculas(client):
+    client.post("/usuarios", json=cadastro(email="ana@teste.com"))
+    resposta = client.post("/auth/login", data={"username": "Ana@Teste.com", "password": "senha12345"})
+    assert resposta.status_code == 200
+
+
+def test_nome_so_com_espacos_e_recusado(client):
+    assert client.post("/usuarios", json=cadastro(nome="     ")).status_code == 422
+
+
+def test_nome_e_arrumado(client):
+    assert client.post("/usuarios", json=cadastro(nome="  Ana   Souza ")).json()["nome"] == "Ana Souza"
