@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-259%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-279%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -26,6 +26,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Portfólio**: upload e remoção de fotos de trabalhos já feitos, com validação de tipo e tamanho
 - **Gestão dos serviços** pelo próprio prestador: editar preço e descrição, desativar e reativar
 - **Cidade, estado e telefone obrigatórios**: o prestador é encontrado pela região e vê de onde vem cada pedido (contas antigas completam o cadastro antes de contratar ou anunciar)
+- **Cidades padronizadas (IBGE)**: a cidade é escolhida na lista oficial dos 5.571 municípios e guardada com o nome oficial ("sao paulo" + SP vira "São Paulo"), então a busca nunca separa a mesma cidade em duas
 - **Busca** de serviços por categoria, cidade e estado, com ordenação pelos mais bem avaliados
 - **Pedidos** com ciclo de vida controlado por uma máquina de estados
 - **Pagamento** com taxa de 5% do app, dinheiro retido até a conclusão e aviso assinado do intermediador
@@ -147,7 +148,8 @@ erDiagram
 
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
-| POST | `/usuarios` | público | Cadastro de cliente ou prestador |
+| POST | `/usuarios` | público | Cadastro (a cidade precisa existir no estado, pela lista do IBGE) |
+| GET | `/cidades?uf=SP&q=` | público | Cidades de um estado (lista oficial do IBGE), com busca sem acento |
 | GET | `/prestadores/{id}` | público | Perfil completo: dados, foto, serviços com fotos, resumo e últimas avaliações (sem contato) |
 | PUT | `/me/foto-perfil` | logado | Envia ou troca a foto de perfil, de cliente ou prestador (a antiga é apagada) |
 | DELETE | `/me/foto-perfil` | logado | Remove a foto de perfil |

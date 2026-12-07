@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Respon
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import arquivos, models, schemas
+from app import arquivos, cidades, models, schemas
 from app.database import get_db
 from app.dependencias import exigir_cadastro_completo, get_usuario_atual
 
@@ -82,7 +82,7 @@ def listar_servicos(
     if categoria_id is not None:
         consulta = consulta.where(models.Servico.categoria_id == categoria_id)
     if cidade and cidade.strip():
-        consulta = consulta.where(models.Usuario.cidade.ilike(cidade.strip()))
+        consulta = consulta.where(models.Usuario.cidade.ilike(cidades.para_filtro(cidade, uf)))
     if uf:
         consulta = consulta.where(models.Usuario.uf == uf.upper())
 
