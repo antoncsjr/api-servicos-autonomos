@@ -2,6 +2,7 @@
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 
 # Banco de dados local e fotos enviadas (não vão para o Git)
 *.db

@@ -17,17 +17,32 @@ uvicorn app.main:app --reload --reload-dir app
 
 Depois abra http://127.0.0.1:8000/docs para testar os endpoints pelo navegador.
 
+## Testes automatizados
+
+```powershell
+pip install -r requirements-dev.txt
+pytest
+```
+
+Cada teste usa um banco novo em memória, então o `servicos.db` nunca é alterado.
+Use `pytest -v` para ver o nome de cada teste e `pytest -x` para parar no primeiro erro.
+
 ## Estrutura
 
 ```
 app/
-  main.py        -> liga tudo e inicia a API
-  database.py    -> conexão com o banco
-  models.py      -> tabelas do banco (Usuario, Categoria, Servico, FotoTrabalho)
-  schemas.py     -> formato do JSON que entra e sai (com validação)
-  security.py    -> hash de senhas
-  routers/       -> endpoints separados por assunto
-uploads/         -> fotos enviadas (não vai para o Git)
+  main.py         -> liga tudo e inicia a API
+  config.py       -> configurações (chave do JWT, validade do token)
+  database.py     -> conexão com o banco
+  models.py       -> tabelas do banco (Usuario, Categoria, Servico, FotoTrabalho)
+  schemas.py      -> formato do JSON que entra e sai (com validação)
+  security.py     -> hash de senhas e tokens JWT
+  dependencias.py -> descobre quem está logado a partir do token
+  routers/        -> endpoints separados por assunto
+tests/
+  conftest.py     -> preparação compartilhada (banco de teste, login, etc.)
+  test_*.py       -> os testes, um arquivo por assunto
+uploads/          -> fotos enviadas (não vai para o Git)
 ```
 
 ## Roadmap
@@ -38,7 +53,7 @@ uploads/         -> fotos enviadas (não vai para o Git)
 - [x] Upload de fotos de trabalhos feitos
 - [x] Busca de serviços por categoria e cidade
 - [x] Login com JWT e rotas protegidas (prestador só mexe nos próprios serviços)
-- [ ] Testes automatizados (pytest)
+- [x] Testes automatizados (pytest)
 - [ ] Pedidos: cliente solicita, prestador aceita/recusa
 - [ ] Avaliações
 - [ ] Trocar SQLite por PostgreSQL + migrations (Alembic)
