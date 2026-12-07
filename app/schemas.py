@@ -9,9 +9,9 @@ O Pydantic também valida tudo sozinho: e-mail inválido, preço negativo etc.
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.models import TipoUsuario, UnidadePreco
+from app.models import StatusPedido, TipoUsuario, UnidadePreco
 
 
 # ---------- Login ----------
@@ -93,3 +93,56 @@ class ServicoResposta(BaseModel):
     categoria: CategoriaResposta
     prestador: PrestadorResumo
     fotos: list[FotoResposta]
+
+
+# ---------- Pedido ----------
+class PedidoCriar(BaseModel):
+    servico_id: int
+    data_desejada: datetime = Field(description="Quando o serviço deve ser feito. Ex.: 2027-01-15T14:00:00")
+    endereco: str = Field(min_length=5, max_length=255)
+    observacoes: str | None = None
+
+    # Validador personalizado: o Pydantic chama esta função sozinho
+    @field_validator("data_desejada")
+    @classmethod
+    def data_no_futuro(cls, valor: datetime) -> datetime:
+        # Se vier com fuso horário (ex.: -03:00), convertemos para o horário local sem fuso,
+        # que é como guardamos no banco
+        if valor.tzinfo is not None:
+            valor = valor.astimezone().replace(tzinfo=None)
+        if valor <= datetime.now():
+            raise ValueError("A data desejada precisa ser no futuro")
+        return valor
+
+
+class PedidoMudarStatus(BaseModel):
+    status: StatusPedido
+
+
+class UsuarioResumo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    nome: str
+    telefone: str | None
+
+
+class ServicoResumo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    titulo: str
+
+
+class PedidoResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: StatusPedido
+    data_desejada: datetime
+    endereco: str
+    observacoes: str | None
+    preco_no_pedido: Decimal
+    servico: ServicoResumo
+    cliente: UsuarioResumo
+    prestador: UsuarioResumo
+    criado_em: datetime
+    atualizado_em: datetime

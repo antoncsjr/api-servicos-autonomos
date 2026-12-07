@@ -44,3 +44,12 @@ def get_prestador_atual(
     if usuario.tipo != models.TipoUsuario.PRESTADOR:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Apenas prestadores podem fazer isso")
     return usuario
+
+
+def get_cliente_atual(
+    usuario: models.Usuario = Depends(get_usuario_atual),
+) -> models.Usuario:
+    """Só deixa passar quem é CLIENTE."""
+    if usuario.tipo != models.TipoUsuario.CLIENTE:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Apenas clientes podem fazer isso")
+    return usuario

@@ -5,6 +5,8 @@ Relacionamentos:
     Usuario (prestador) 1 ── N Servico     (um prestador oferece vários serviços)
     Categoria           1 ── N Servico     (uma categoria agrupa vários serviços)
     Servico             1 ── N FotoTrabalho (um serviço tem várias fotos de trabalhos feitos)
+    Usuario (cliente)   1 ── N Pedido      (um cliente faz vários pedidos)
+    Servico             1 ── N Pedido      (um serviço recebe vários pedidos)
 """
 import enum
 from datetime import datetime
@@ -92,3 +94,45 @@ class FotoTrabalho(Base):
 
     servico_id: Mapped[int] = mapped_column(ForeignKey("servicos.id"))
     servico: Mapped[Servico] = relationship(back_populates="fotos")
+
+
+class StatusPedido(str, enum.Enum):
+    """
+    O ciclo de vida de um pedido. As mudanças permitidas entre eles
+    ficam em app/regras_pedido.py (a "máquina de estados").
+    """
+    PENDENTE = "pendente"          # cliente pediu, prestador ainda não respondeu
+    ACEITO = "aceito"              # prestador topou
+    RECUSADO = "recusado"          # prestador não pode atender
+    EM_ANDAMENTO = "em_andamento"  # o serviço está sendo feito
+    CONCLUIDO = "concluido"        # terminou
+    CANCELADO = "cancelado"        # cliente desistiu
+
+
+class Pedido(Base):
+    __tablename__ = "pedidos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[StatusPedido] = mapped_column(Enum(StatusPedido), default=StatusPedido.PENDENTE)
+    data_desejada: Mapped[datetime] = mapped_column(DateTime)  # quando o cliente quer o serviço
+    endereco: Mapped[str] = mapped_column(String(255))
+    observacoes: Mapped[str | None] = mapped_column(Text)
+    # "Foto" do preço no momento do pedido. Se o prestador mudar o preço do serviço
+    # amanhã, os pedidos antigos continuam com o valor que foi combinado.
+    preco_no_pedido: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+    cliente_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    servico_id: Mapped[int] = mapped_column(ForeignKey("servicos.id"))
+    # O prestador daria para descobrir pelo serviço, mas guardar aqui também deixa
+    # as consultas mais simples ("todos os pedidos do prestador X").
+    prestador_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+
+    # Duas chaves para a MESMA tabela (usuarios): por isso precisamos dizer
+    # ao SQLAlchemy qual coluna é usada em cada relacionamento (foreign_keys).
+    cliente: Mapped[Usuario] = relationship(foreign_keys=[cliente_id])
+    prestador: Mapped[Usuario] = relationship(foreign_keys=[prestador_id])
+    servico: Mapped[Servico] = relationship()
