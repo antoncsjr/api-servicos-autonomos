@@ -1,19 +1,19 @@
 """
-Ponto de entrada da API. Rode com:
+Ponto de entrada da API. Antes da primeira vez (e sempre que houver migration nova):
+    alembic upgrade head
+Depois rode:
     uvicorn app.main:app --reload --reload-dir app
 e abra http://127.0.0.1:8000/docs para testar tudo pelo navegador.
+
+As tabelas NÃO são mais criadas aqui: quem cuida da estrutura do banco
+agora são as migrations do Alembic (pasta migrations/).
 """
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.database import Base, engine
 from app.routers import auth, avaliacoes, categorias, pedidos, servicos, usuarios
-
-# Cria as tabelas no banco se ainda não existirem.
-# (Mais pra frente vamos trocar isso por "migrations" com o Alembic.)
-Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="API de Serviços Autônomos",

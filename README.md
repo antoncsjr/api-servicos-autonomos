@@ -4,10 +4,12 @@ API REST que conecta **clientes** a **prestadores de serviço autônomos** (elet
 pintores...), no estilo de apps como Uber e iFood. O prestador divulga seus serviços com preço e
 fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada etapa.
 
+📱 É o **back-end de um app para celular** (Android e iPhone): o aplicativo consome esta API pela internet.
+
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-77%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-80%20passando-brightgreen)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
 
@@ -21,7 +23,8 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Pedidos** com ciclo de vida controlado por uma máquina de estados
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
-- **77 testes automatizados** (unidade e integração) com pytest
+- **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
+- **80 testes automatizados** (unidade, integração e migrations) com pytest
 
 ## Tecnologias
 
@@ -29,7 +32,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 |---|---|
 | Linguagem | Python 3.12 |
 | Framework web | FastAPI (documentação interativa automática via OpenAPI/Swagger) |
-| Banco de dados | SQLite + SQLAlchemy 2.0 (ORM) |
+| Banco de dados | SQLite + SQLAlchemy 2.0 (ORM) + Alembic (migrations) |
 | Validação | Pydantic |
 | Autenticação | JWT (PyJWT) + bcrypt |
 | Testes | pytest + TestClient |
@@ -98,12 +101,30 @@ Pré-requisito: Python 3.12+
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1        # no Linux/Mac: source .venv/bin/activate
 pip install -r requirements.txt
+alembic upgrade head                # cria/atualiza as tabelas do banco
 python seed.py                      # opcional: cria usuários e dados de teste
 uvicorn app.main:app --reload --reload-dir app
 ```
 
 Abra **http://127.0.0.1:8000/docs** para testar todos os endpoints pelo navegador.
 Para as rotas protegidas, clique em **Authorize** e entre com um usuário do `seed.py`.
+
+## Migrations (Alembic)
+
+A estrutura do banco é versionada na pasta `migrations/`, junto com o código.
+
+```powershell
+# Depois de mudar algo em app/models.py, gere a migration:
+alembic revision --autogenerate -m "descreva a mudança"
+# Confira o arquivo gerado em migrations/versions/ e aplique:
+alembic upgrade head
+# Desfazer a última migration:
+alembic downgrade -1
+# Ver em qual versão o banco está:
+alembic current
+```
+
+Para usar outro banco (ex.: PostgreSQL), defina a variável de ambiente `DATABASE_URL`.
 
 ## Testes
 
@@ -113,6 +134,7 @@ pytest -v
 ```
 
 Cada teste roda com um banco novo em memória, isolado dos outros e do banco de desenvolvimento.
+Os testes também conferem se as migrations estão em dia com os models.
 
 ## Estrutura do projeto
 
@@ -127,7 +149,8 @@ app/
   dependencias.py   -> identifica o usuário logado a partir do token
   regras_pedido.py  -> máquina de estados do pedido
   routers/          -> endpoints separados por assunto
-tests/              -> testes de unidade e de integração
+migrations/         -> histórico de versões do banco (Alembic)
+tests/              -> testes de unidade, de integração e das migrations
 seed.py             -> popula o banco com dados de teste
 ```
 
@@ -139,9 +162,16 @@ seed.py             -> popula o banco com dados de teste
 - [x] Busca por categoria e cidade
 - [x] Pedidos com máquina de estados
 - [x] Testes automatizados
-- [x] Avaliações (nota de 1 a 5 e média do prestador)
+- [x] Avaliações com nota, comentário e pontos fortes
+- [x] Migrations com Alembic
+
+**Próximos passos, pensando no app de celular:**
+
+- [ ] Refresh token (manter o usuário logado no app por semanas)
+- [ ] Fotos de celular: suporte a HEIC, compressão automática e foto de perfil
+- [ ] Paginação das listas (rolagem infinita)
+- [ ] Busca por localização via GPS (prestadores perto de mim)
+- [ ] PostgreSQL + deploy em nuvem (API acessível pelo celular)
+- [ ] App mobile (React Native ou Flutter)
+- [ ] Notificações push (novo pedido, pedido aceito...)
 - [ ] Perfil de administrador
-- [ ] PostgreSQL + migrations com Alembic
-- [ ] Busca por localização (prestadores próximos)
-- [ ] Deploy em nuvem
-- [ ] Front-end / app mobile
