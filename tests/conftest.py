@@ -17,9 +17,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app import arquivos
 from app.database import Base, get_db
 from app.main import app
-from app.routers import servicos
 
 SENHA_PADRAO = "senha12345"
 # Todo cadastro precisa dos dois aceites (LGPD)
@@ -60,7 +60,7 @@ def client(SessionTeste, tmp_path, monkeypatch):
     # "Override": a API passa a usar o banco de teste no lugar do verdadeiro
     app.dependency_overrides[get_db] = get_db_teste
     # Fotos enviadas nos testes vão para uma pasta temporária, não para uploads/
-    monkeypatch.setattr(servicos, "PASTA_UPLOADS", tmp_path)
+    monkeypatch.setattr(arquivos, "PASTA_UPLOADS", tmp_path)
 
     # TestClient simula requisições HTTP sem precisar subir o servidor
     with TestClient(app) as c:

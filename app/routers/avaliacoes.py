@@ -9,13 +9,14 @@ Regras de negócio:
 Ver as avaliações de um prestador é público (como no iFood).
 """
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.routers.pedidos import buscar_pedido_do_usuario
+from app.routers.prestadores import buscar_prestador_publico, contar_pontos_fortes
 
 router = APIRouter(tags=["Avaliações"])
 
@@ -61,13 +62,8 @@ def avaliar_pedido(
 
 @router.get("/prestadores/{prestador_id}/avaliacoes", response_model=schemas.AvaliacoesDoPrestador)
 def avaliacoes_do_prestador(prestador_id: int, db: Session = Depends(get_db)):
-    prestador = db.get(models.Usuario, prestador_id)
-    if (
-        not prestador
-        or prestador.tipo != models.TipoUsuario.PRESTADOR
-        or prestador.anonimizado_em is not None
-    ):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestador não encontrado")
+    # As duas funções abaixo ficam em prestadores.py, porque o perfil usa as mesmas
+    prestador = buscar_prestador_publico(prestador_id, db)
 
     avaliacoes = db.scalars(
         select(models.Avaliacao)
@@ -76,29 +72,10 @@ def avaliacoes_do_prestador(prestador_id: int, db: Session = Depends(get_db)):
         .order_by(models.Avaliacao.criado_em.desc(), models.Avaliacao.id.desc())
     ).all()
 
-    # Contagem dos pontos fortes com GROUP BY. Em SQL:
-    #   SELECT ponto_forte, COUNT(*) AS quantidade
-    #   FROM avaliacao_pontos_fortes
-    #   JOIN avaliacoes ON ... JOIN pedidos ON ...
-    #   WHERE pedidos.prestador_id = :prestador_id
-    #   GROUP BY ponto_forte
-    #   ORDER BY quantidade DESC
-    quantidade = func.count().label("quantidade")
-    contagem = db.execute(
-        select(models.AvaliacaoPontoForte.ponto_forte, quantidade)
-        .join(models.AvaliacaoPontoForte.avaliacao)
-        .join(models.Avaliacao.pedido)
-        .where(models.Pedido.prestador_id == prestador_id)
-        .group_by(models.AvaliacaoPontoForte.ponto_forte)
-        .order_by(quantidade.desc(), models.AvaliacaoPontoForte.ponto_forte)
-    ).all()
-
     return schemas.AvaliacoesDoPrestador(
         prestador_id=prestador.id,
         media=prestador.media_avaliacoes,
         total=prestador.total_avaliacoes,
-        pontos_fortes=[
-            schemas.ContagemPontoForte(ponto_forte=ponto, quantidade=qtd) for ponto, qtd in contagem
-        ],
+        pontos_fortes=contar_pontos_fortes(prestador_id, db),
         avaliacoes=avaliacoes,
     )

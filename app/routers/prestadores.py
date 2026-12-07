@@ -1,0 +1,140 @@
+"""
+Perfil do prestador: a "vitrine" dele no app.
+
+- GET    /prestadores/{id}  -> perfil completo, público (é o que o cliente vê)
+- PUT    /me/foto-perfil    -> o prestador envia ou troca a foto de rosto
+- DELETE /me/foto-perfil    -> remove a foto
+- GET    /me/servicos       -> o prestador vê TODOS os serviços dele, inclusive os desativados
+"""
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import arquivos, models, schemas
+from app.database import get_db
+from app.dependencias import get_prestador_atual
+
+router = APIRouter(tags=["Perfil do prestador"])
+
+QUANTIDADE_ULTIMAS_AVALIACOES = 5
+
+
+def buscar_prestador_publico(prestador_id: int, db: Session) -> models.Usuario:
+    """
+    Prestador que pode aparecer publicamente. Clientes não têm perfil público,
+    e quem excluiu a conta (LGPD) some do app: os dois casos dão 404.
+    """
+    usuario = db.get(models.Usuario, prestador_id)
+    if (
+        not usuario
+        or usuario.tipo != models.TipoUsuario.PRESTADOR
+        or usuario.anonimizado_em is not None
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestador não encontrado")
+    return usuario
+
+
+def contar_pontos_fortes(prestador_id: int, db: Session) -> list[schemas.ContagemPontoForte]:
+    """
+    Quantas vezes cada ponto forte foi marcado, com GROUP BY. Em SQL:
+      SELECT ponto_forte, COUNT(*) AS quantidade
+      FROM avaliacao_pontos_fortes
+      JOIN avaliacoes ON ... JOIN pedidos ON ...
+      WHERE pedidos.prestador_id = :prestador_id
+      GROUP BY ponto_forte
+      ORDER BY quantidade DESC
+    """
+    quantidade = func.count().label("quantidade")
+    contagem = db.execute(
+        select(models.AvaliacaoPontoForte.ponto_forte, quantidade)
+        .join(models.AvaliacaoPontoForte.avaliacao)
+        .join(models.Avaliacao.pedido)
+        .where(models.Pedido.prestador_id == prestador_id)
+        .group_by(models.AvaliacaoPontoForte.ponto_forte)
+        .order_by(quantidade.desc(), models.AvaliacaoPontoForte.ponto_forte)
+    ).all()
+    return [schemas.ContagemPontoForte(ponto_forte=ponto, quantidade=qtd) for ponto, qtd in contagem]
+
+
+@router.get("/prestadores/{prestador_id}", response_model=schemas.PerfilPrestador)
+def perfil_do_prestador(prestador_id: int, db: Session = Depends(get_db)):
+    """Tudo o que a tela de perfil do app mostra, numa chamada só."""
+    prestador = buscar_prestador_publico(prestador_id, db)
+
+    servicos_ativos = db.scalars(
+        select(models.Servico)
+        .where(models.Servico.prestador_id == prestador.id, models.Servico.ativo.is_(True))
+        .order_by(models.Servico.criado_em.desc(), models.Servico.id.desc())
+    ).all()
+
+    # .limit(5): o banco já devolve só as 5 mais recentes, em vez de carregar
+    # todas e jogar fora o resto no Python
+    ultimas_avaliacoes = db.scalars(
+        select(models.Avaliacao)
+        .join(models.Avaliacao.pedido)
+        .where(models.Pedido.prestador_id == prestador.id)
+        .order_by(models.Avaliacao.criado_em.desc(), models.Avaliacao.id.desc())
+        .limit(QUANTIDADE_ULTIMAS_AVALIACOES)
+    ).all()
+
+    # Montamos a resposta juntando os dados do prestador com o que buscamos à parte
+    return schemas.PerfilPrestador(
+        id=prestador.id,
+        nome=prestador.nome,
+        cidade=prestador.cidade,
+        bio=prestador.bio,
+        foto_perfil=prestador.foto_perfil,
+        criado_em=prestador.criado_em,
+        media_avaliacoes=prestador.media_avaliacoes,
+        total_avaliacoes=prestador.total_avaliacoes,
+        servicos_concluidos=prestador.servicos_concluidos,
+        pontos_fortes=contar_pontos_fortes(prestador.id, db),
+        servicos=[schemas.ServicoNoPerfil.model_validate(s) for s in servicos_ativos],
+        ultimas_avaliacoes=[schemas.AvaliacaoResposta.model_validate(a) for a in ultimas_avaliacoes],
+    )
+
+
+@router.put("/me/foto-perfil", response_model=schemas.UsuarioResposta)
+async def enviar_foto_perfil(
+    arquivo: UploadFile = File(..., description="Imagem JPG, PNG ou WEBP de até 5 MB"),
+    prestador: models.Usuario = Depends(get_prestador_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    PUT (e não POST) porque SUBSTITUI: cada pessoa tem uma foto só.
+    Mandar de novo troca a foto, e a antiga é apagada do disco.
+    """
+    novo_caminho = await arquivos.salvar_imagem(arquivo)
+    caminho_antigo = prestador.foto_perfil
+
+    prestador.foto_perfil = novo_caminho
+    db.commit()
+    # Só apagamos a antiga DEPOIS de gravar a nova no banco: se algo der errado
+    # no meio do caminho, a pessoa não fica sem foto nenhuma.
+    arquivos.apagar_imagem(caminho_antigo)
+    db.refresh(prestador)
+    return prestador
+
+
+@router.delete("/me/foto-perfil", status_code=status.HTTP_204_NO_CONTENT)
+def remover_foto_perfil(
+    prestador: models.Usuario = Depends(get_prestador_atual),
+    db: Session = Depends(get_db),
+):
+    arquivos.apagar_imagem(prestador.foto_perfil)
+    prestador.foto_perfil = None
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/me/servicos", response_model=list[schemas.ServicoResposta])
+def meus_servicos(
+    prestador: models.Usuario = Depends(get_prestador_atual),
+    db: Session = Depends(get_db),
+):
+    """Tela "Meus serviços" do prestador: mostra também os desativados, para ele poder reativar."""
+    return db.scalars(
+        select(models.Servico)
+        .where(models.Servico.prestador_id == prestador.id)
+        .order_by(models.Servico.criado_em.desc(), models.Servico.id.desc())
+    ).all()

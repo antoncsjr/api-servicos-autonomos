@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint, DateTime, Enum, ForeignKey, Numeric, String, Text, UniqueConstraint,
-    func, select,
+    func, select, true,
 )
 from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
@@ -48,6 +48,8 @@ class Usuario(Base):
     cidade: Mapped[str | None] = mapped_column(String(100))
     tipo: Mapped[TipoUsuario] = mapped_column(Enum(TipoUsuario))
     bio: Mapped[str | None] = mapped_column(Text)  # "sobre mim" do prestador
+    # Caminho da foto de rosto (ex.: "/uploads/abc.jpg"). Vazio = o app mostra as iniciais.
+    foto_perfil: Mapped[str | None] = mapped_column(String(255))
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     # LGPD: preenchido quando a pessoa exclui a conta. Os dados pessoais são
     # apagados, mas a linha continua existindo para não quebrar o histórico
@@ -141,6 +143,11 @@ class Servico(Base):
     # Numeric (e não float) para dinheiro: float tem erros de arredondamento!
     preco: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     unidade_preco: Mapped[UnidadePreco] = mapped_column(Enum(UnidadePreco))
+    # "Desativar" em vez de apagar: pedidos antigos apontam para este serviço,
+    # então ele não pode sumir do banco. Desativado = some da busca e do perfil
+    # e não recebe pedidos novos, mas o histórico continua inteiro.
+    # server_default: os serviços que JÁ existem no banco ganham "ativo" na migration.
+    ativo: Mapped[bool] = mapped_column(default=True, server_default=true())
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     # Chaves estrangeiras: ligam o serviço a um prestador e a uma categoria
@@ -150,7 +157,7 @@ class Servico(Base):
     prestador: Mapped[Usuario] = relationship(back_populates="servicos")
     categoria: Mapped[Categoria] = relationship(back_populates="servicos")
     fotos: Mapped[list["FotoTrabalho"]] = relationship(
-        back_populates="servico", cascade="all, delete-orphan"
+        back_populates="servico", cascade="all, delete-orphan", order_by="FotoTrabalho.id"
     )
 
 
@@ -295,6 +302,14 @@ Usuario.media_avaliacoes = column_property(
     .join(Pedido, Pedido.id == Avaliacao.pedido_id)
     .where(Pedido.prestador_id == Usuario.id)
     .correlate_except(Avaliacao, Pedido)
+    .scalar_subquery()
+)
+# Quantos trabalhos o prestador já terminou pelo app. Gera confiança no perfil
+# ("32 serviços concluídos") e também é calculado pelo banco, sem coluna nova.
+Usuario.servicos_concluidos = column_property(
+    select(func.count(Pedido.id))
+    .where(Pedido.prestador_id == Usuario.id, Pedido.status == StatusPedido.CONCLUIDO)
+    .correlate_except(Pedido)
     .scalar_subquery()
 )
 Usuario.total_avaliacoes = column_property(

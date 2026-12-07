@@ -5,23 +5,17 @@ Rotas de LEITURA (listar/buscar) são públicas: qualquer um pode ver os serviç
 Rotas de ESCRITA exigem login como prestador, e o prestador é descoberto pelo
 token, nunca por um id enviado na requisição. Assim ninguém age em nome de outro.
 """
-import uuid
-from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import arquivos, models, schemas
 from app.database import get_db
 from app.dependencias import get_prestador_atual
 
 router = APIRouter(tags=["Serviços"])
-
-PASTA_UPLOADS = Path("uploads")
-TIPOS_IMAGEM_PERMITIDOS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
-TAMANHO_MAXIMO = 5 * 1024 * 1024  # 5 MB
 
 
 @router.post("/servicos", response_model=schemas.ServicoResposta, status_code=status.HTTP_201_CREATED)
@@ -54,7 +48,10 @@ def listar_servicos(
     consulta = (
         select(models.Servico)
         .join(models.Servico.prestador)
-        .where(models.Usuario.anonimizado_em.is_(None))  # some quem excluiu a conta
+        .where(
+            models.Usuario.anonimizado_em.is_(None),  # some quem excluiu a conta
+            models.Servico.ativo.is_(True),  # some o que o prestador desativou
+        )
     )
     if categoria_id is not None:
         consulta = consulta.where(models.Servico.categoria_id == categoria_id)
@@ -78,10 +75,53 @@ def buscar_servico(servico_id: int, db: Session = Depends(get_db)):
 
 
 def buscar_servico_disponivel(servico_id: int, db: Session) -> models.Servico:
-    """Serviço que existe E cujo prestador não excluiu a conta. Usado também nos pedidos."""
+    """
+    Serviço que pode ser visto e contratado: existe, está ativo e o prestador
+    não excluiu a conta. Usado também na criação de pedidos.
+    """
     servico = db.get(models.Servico, servico_id)
-    if not servico or servico.prestador.anonimizado_em is not None:
+    if not servico or not servico.ativo or servico.prestador.anonimizado_em is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Serviço não encontrado")
+    return servico
+
+
+def buscar_servico_do_prestador(servico_id: int, prestador: models.Usuario, db: Session) -> models.Servico:
+    """
+    Serviço que o prestador logado pode ALTERAR (regra de "dono").
+    Aqui o serviço pode estar desativado: é assim que o dono consegue reativar.
+    """
+    servico = db.get(models.Servico, servico_id)
+    if not servico:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Serviço não encontrado")
+    if servico.prestador_id != prestador.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Este serviço não é seu")
+    return servico
+
+
+@router.patch("/servicos/{servico_id}", response_model=schemas.ServicoResposta)
+def editar_servico(
+    servico_id: int,
+    dados: schemas.ServicoAtualizar,
+    prestador: models.Usuario = Depends(get_prestador_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    Muda só o que for enviado. Ex.: {"preco": "90.00"} ou {"ativo": false}.
+
+    Mudar o preço NÃO afeta pedidos já feitos: cada pedido guardou o preço
+    da época em preco_no_pedido.
+    """
+    servico = buscar_servico_do_prestador(servico_id, prestador, db)
+    # exclude_unset: só os campos que o prestador ENVIOU (os outros não mudam)
+    alteracoes = dados.model_dump(exclude_unset=True)
+
+    if "categoria_id" in alteracoes and not db.get(models.Categoria, alteracoes["categoria_id"]):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Categoria não encontrada")
+
+    for campo, valor in alteracoes.items():
+        setattr(servico, campo, valor)
+    db.commit()
+    db.refresh(servico)
     return servico
 
 
@@ -97,29 +137,36 @@ async def enviar_foto(
     prestador: models.Usuario = Depends(get_prestador_atual),
     db: Session = Depends(get_db),
 ):
-    servico = db.get(models.Servico, servico_id)
-    if not servico:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Serviço não encontrado")
     # Regra de "dono": só quem criou o serviço pode adicionar fotos nele
-    if servico.prestador_id != prestador.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Este serviço não é seu")
+    buscar_servico_do_prestador(servico_id, prestador, db)
 
-    # Nunca confie no arquivo que o usuário manda: validamos tipo e tamanho
-    extensao = TIPOS_IMAGEM_PERMITIDOS.get(arquivo.content_type)
-    if not extensao:
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Envie uma imagem JPG, PNG ou WEBP")
-    conteudo = await arquivo.read()
-    if len(conteudo) > TAMANHO_MAXIMO:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Imagem maior que 5 MB")
-
-    # Geramos um nome aleatório (uuid) em vez de usar o nome original do arquivo,
-    # para evitar nomes repetidos e nomes maliciosos como "../../arquivo".
-    PASTA_UPLOADS.mkdir(exist_ok=True)
-    nome_arquivo = f"{uuid.uuid4().hex}{extensao}"
-    (PASTA_UPLOADS / nome_arquivo).write_bytes(conteudo)
-
-    foto = models.FotoTrabalho(caminho=f"/uploads/{nome_arquivo}", legenda=legenda, servico_id=servico_id)
+    caminho = await arquivos.salvar_imagem(arquivo)  # valida tipo e tamanho e grava
+    foto = models.FotoTrabalho(caminho=caminho, legenda=legenda, servico_id=servico_id)
     db.add(foto)
     db.commit()
     db.refresh(foto)
     return foto
+
+
+@router.delete("/servicos/{servico_id}/fotos/{foto_id}", status_code=status.HTTP_204_NO_CONTENT)
+def apagar_foto(
+    servico_id: int,
+    foto_id: int,
+    prestador: models.Usuario = Depends(get_prestador_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    Foto pode ser apagada de verdade (diferente do serviço): nenhum pedido
+    depende dela. Apagamos o registro no banco E o arquivo no disco.
+    """
+    buscar_servico_do_prestador(servico_id, prestador, db)
+    foto = db.get(models.FotoTrabalho, foto_id)
+    # Conferimos se a foto é DESTE serviço: sem isso, daria para apagar a foto
+    # de outro prestador trocando só o número da foto na URL
+    if not foto or foto.servico_id != servico_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
+
+    db.delete(foto)
+    db.commit()
+    arquivos.apagar_imagem(foto.caminho)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
