@@ -1,12 +1,20 @@
 """
 Regras de negócio do pedido: a MÁQUINA DE ESTADOS.
 
-    pendente ──→ aceito ──→ em_andamento ──→ concluido
-       │  │         │
-       │  ↓         ↓
-       │ recusado  cancelado
-       ↓
-    cancelado
+    pendente ──→ aceito ──[código]──→ em_andamento ──→ aguardando_confirmacao ──→ concluido
+       │  │         │                                       │        ↑    (cliente confirma
+       │  ↓         ↓                                       │        │     ou o prazo passa)
+       │ recusado  cancelado                                ↓        │
+       ↓                                               em_disputa ───┘ (cliente retira)
+    cancelado                                               │
+                                                            └──→ cancelado (prestador devolve)
+
+O JEITO JUSTO PARA OS DOIS LADOS:
+  - O prestador só começa com o CÓDIGO que está no app do cliente: prova que ele foi lá.
+  - O prestador sozinho não conclui: ele diz "terminei" e quem confirma é o cliente.
+  - O cliente não pode "sumir" para não pagar: sem resposta no prazo, conclui sozinho.
+  - O cliente pode contestar, mas precisa escrever o motivo. Aí o pagamento fica
+    retido e os dois tentam se acertar (ou a equipe analisa as provas).
 
 Em vez de espalhar vários "if" pelo código, a regra inteira fica numa TABELA:
 "do status X, quem pode levar para o status Y?". Para mudar a regra do negócio,
@@ -28,16 +36,31 @@ TRANSICOES: dict[StatusPedido, dict[StatusPedido, TipoUsuario]] = {
         StatusPedido.CANCELADO: CLIENTE,
     },
     StatusPedido.ACEITO: {
-        StatusPedido.EM_ANDAMENTO: PRESTADOR,
+        StatusPedido.EM_ANDAMENTO: PRESTADOR,  # só com o código (rota /iniciar)
         StatusPedido.CANCELADO: CLIENTE,
     },
     StatusPedido.EM_ANDAMENTO: {
-        StatusPedido.CONCLUIDO: PRESTADOR,
+        StatusPedido.AGUARDANDO_CONFIRMACAO: PRESTADOR,  # "terminei"
+    },
+    StatusPedido.AGUARDANDO_CONFIRMACAO: {
+        StatusPedido.CONCLUIDO: CLIENTE,  # "ficou pronto"
+        StatusPedido.EM_DISPUTA: CLIENTE,  # "tenho um problema" (rota /contestar)
+    },
+    StatusPedido.EM_DISPUTA: {
+        StatusPedido.CONCLUIDO: CLIENTE,  # se acertaram: o cliente retira a contestação
+        StatusPedido.CANCELADO: PRESTADOR,  # o prestador aceita devolver o pagamento
     },
     # Status finais: não saem para lugar nenhum
     StatusPedido.CONCLUIDO: {},
     StatusPedido.RECUSADO: {},
     StatusPedido.CANCELADO: {},
+}
+
+# Mudanças que precisam de algo a mais e por isso têm rota própria
+# (não dá para fazer só com PATCH /status):
+ROTA_PROPRIA = {
+    StatusPedido.EM_ANDAMENTO: "POST /pedidos/{id}/iniciar (com o código do cliente)",
+    StatusPedido.EM_DISPUTA: "POST /pedidos/{id}/contestar (com o motivo)",
 }
 
 
