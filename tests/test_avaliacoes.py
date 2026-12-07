@@ -102,6 +102,23 @@ def test_avaliacao_com_pontos_fortes(client, pedido_concluido, cliente_logado):
     assert resposta.json()["pontos_fortes"] == ["pontualidade", "capricho"]
 
 
+def test_pedido_mostra_se_ja_foi_avaliado(client, pedido_concluido, cliente_logado, prestador_logado):
+    """O app usa este campo para decidir entre o botão "Avaliar" e a avaliação pronta."""
+    _, headers_cliente = cliente_logado
+    url = f"/pedidos/{pedido_concluido['id']}"
+
+    assert client.get(url, headers=headers_cliente).json()["avaliacao"] is None
+
+    avaliar(client, pedido_concluido["id"], headers_cliente, nota=4, pontos_fortes=["capricho"])
+
+    avaliacao = client.get(url, headers=headers_cliente).json()["avaliacao"]
+    assert avaliacao["nota"] == 4
+    assert avaliacao["pontos_fortes"] == ["capricho"]
+    # O prestador também vê a avaliação, na lista de pedidos recebidos
+    lista_prestador = client.get("/pedidos", headers=prestador_logado[1]).json()
+    assert lista_prestador[0]["avaliacao"]["nota"] == 4
+
+
 def test_pontos_fortes_sao_opcionais(client, pedido_concluido, cliente_logado):
     _, headers = cliente_logado
 
