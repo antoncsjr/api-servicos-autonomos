@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-111%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-120%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -27,7 +27,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
-- **111 testes automatizados** (unidade, integração e migrations) com pytest
+- **120 testes automatizados** (unidade, integração e migrations) com pytest
 
 ## Privacidade e LGPD
 
@@ -43,6 +43,15 @@ A API foi construída seguindo a **Lei Geral de Proteção de Dados** (Lei nº 1
 | Correção (art. 18, III) | `PATCH /me` |
 | Eliminação (art. 18, VI) | `POST /me/excluir-conta` anonimiza os dados pessoais e apaga fotos e sessões, mantendo o histórico de terceiros sem identificar a pessoa (art. 12) |
 | Segurança (art. 46) | Senhas com bcrypt, refresh tokens guardados só como hash, tokens curtos com rotação |
+
+**Marco Civil da Internet (Lei nº 12.965/2014), art. 15:** toda requisição gera um registro de acesso
+com data/hora (UTC), IP, porta de origem e usuário (quando logado). Os registros ficam em sigilo,
+não são expostos por nenhuma rota e são apagados após 186 dias (o maior período de 6 meses tem 184).
+A limpeza deve ser agendada no servidor para rodar uma vez por dia:
+
+```powershell
+python -m app.registro_acesso
+```
 
 > A parte técnica não substitui os documentos e processos exigidos pela lei
 > (Termos de Uso, Política de Privacidade, encarregado de dados), que devem ter apoio jurídico.
@@ -176,6 +185,7 @@ app/
   dependencias.py   -> identifica o usuário logado a partir do token
   regras_pedido.py  -> máquina de estados do pedido
   routers/privacidade.py -> direitos do titular (LGPD)
+  registro_acesso.py -> registro de acessos e limpeza (Marco Civil)
   routers/          -> endpoints separados por assunto
 migrations/         -> histórico de versões do banco (Alembic)
 tests/              -> testes de unidade, de integração e das migrations
@@ -197,7 +207,7 @@ seed.py             -> popula o banco com dados de teste
 
 **Conformidade legal (prioridade):**
 
-- [ ] Registro de acessos (IP + data/hora) guardado por 6 meses, com limpeza automática — Marco Civil da Internet, art. 15
+- [x] Registro de acessos (IP + data/hora) guardado por 6 meses, com limpeza automática — Marco Civil da Internet, art. 15
 - [ ] Perfil de administrador + denúncia e remoção de avaliações e fotos — Marco Civil, art. 19
 - [ ] LGPD (parte 2): limite de tentativas de login e limpeza automática de dados antigos
 - [ ] Cancelamento revisado (direito de arrependimento) e resumo do pedido — CDC, art. 49

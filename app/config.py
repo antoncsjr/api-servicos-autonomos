@@ -22,5 +22,11 @@ DIAS_EXPIRACAO_REFRESH = int(os.getenv("DIAS_EXPIRACAO_REFRESH", "30"))
 # Mudou o texto dos documentos? Mude a versão: o aceite de cada pessoa fica
 # registrado com a versão que ela leu.
 VERSAO_TERMOS = "2026-12-07"
+# ---------- Marco Civil da Internet ----------
+# Art. 15: registros de acesso guardados por (no mínimo) 6 meses.
+# Por que 186 dias? Os 6 meses mais longos do calendário têm 184 dias (ex.: 1º/jul a 1º/jan).
+# Com 186, nunca apagamos antes do prazo da lei; e, pela LGPD, não guardamos muito além dele.
+DIAS_GUARDA_REGISTROS_ACESSO = 186
+
 # Contato do Encarregado de Dados (art. 41). Troque pelo e-mail real antes de lançar.
 CONTATO_ENCARREGADO = os.getenv("CONTATO_ENCARREGADO", "privacidade@homeinwork.com.br")
