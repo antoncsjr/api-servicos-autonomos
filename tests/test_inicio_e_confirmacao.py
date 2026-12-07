@@ -54,7 +54,7 @@ def test_nao_inicia_sem_codigo_pelo_patch(client, pedido, prestador_logado):
     resposta = mudar_status(client, pedido["id"], "em_andamento", headers)
 
     assert resposta.status_code == 409
-    assert "/iniciar" in resposta.json()["detail"]
+    assert "código" in resposta.json()["detail"]
 
 
 def test_codigo_errado_nao_inicia(client, pedido, prestador_logado, cliente_logado):
