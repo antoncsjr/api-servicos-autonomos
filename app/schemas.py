@@ -17,7 +17,15 @@ from app.models import PontoForte, StatusPedido, TipoUsuario, UnidadePreco
 # ---------- Login ----------
 class Token(BaseModel):
     access_token: str
+    refresh_token: str
     token_type: str = "bearer"
+    # Em quantos SEGUNDOS o access token expira. O app usa isso para renovar
+    # um pouco antes de vencer, sem o usuário perceber.
+    expires_in: int
+
+
+class RefreshTokenEntrada(BaseModel):
+    refresh_token: str
 
 
 # ---------- Usuário ----------
