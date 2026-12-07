@@ -22,6 +22,8 @@ from app.main import app
 from app.routers import servicos
 
 SENHA_PADRAO = "senha12345"
+# Todo cadastro precisa dos dois aceites (LGPD)
+ACEITES_LGPD = {"aceite_termos_e_privacidade": True, "declara_maior_de_18": True}
 
 
 @pytest.fixture
@@ -61,7 +63,10 @@ def client(tmp_path, monkeypatch):
 def criar_usuario(client):
     """Fábrica de usuários: criar_usuario("prestador", email="x@y.com")"""
     def _criar(tipo="prestador", email="joao@teste.com", **extras):
-        dados = {"nome": "Usuário Teste", "email": email, "senha": SENHA_PADRAO, "tipo": tipo, **extras}
+        dados = {
+            "nome": "Usuário Teste", "email": email, "senha": SENHA_PADRAO, "tipo": tipo,
+            **ACEITES_LGPD, **extras,
+        }
         resposta = client.post("/usuarios", json=dados)
         assert resposta.status_code == 201, resposta.text
         return resposta.json()

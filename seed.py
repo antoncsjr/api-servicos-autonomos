@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app import models
+from app import config, models
 from app.database import SessionLocal
 from app.security import gerar_hash_senha
 
@@ -27,11 +27,19 @@ def buscar_ou_criar_usuario(db, email, **dados):
     usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
     if usuario:
         print(f"  já existe: {email}")
-        return usuario
-    usuario = models.Usuario(email=email, senha_hash=gerar_hash_senha(SENHA_TESTE), **dados)
-    db.add(usuario)
-    db.flush()  # manda para o banco agora, para o usuário ganhar um id
-    print(f"  criado:    {email} ({dados['tipo'].value})")
+    else:
+        usuario = models.Usuario(email=email, senha_hash=gerar_hash_senha(SENHA_TESTE), **dados)
+        db.add(usuario)
+        db.flush()  # manda para o banco agora, para o usuário ganhar um id
+        print(f"  criado:    {email} ({dados['tipo'].value})")
+
+    # LGPD: todo usuário precisa ter o aceite registrado (inclusive os de teste)
+    if not usuario.consentimentos:
+        usuario.consentimentos = [
+            models.Consentimento(tipo=tipo, versao=config.VERSAO_TERMOS)
+            for tipo in models.TipoConsentimento
+        ]
+        print(f"  aceite dos termos registrado para {email}")
     return usuario
 
 

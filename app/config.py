@@ -16,3 +16,11 @@ SECRET_KEY = os.getenv("SECRET_KEY", "chave-de-desenvolvimento-troque-em-produca
 ALGORITMO_JWT = "HS256"
 MINUTOS_EXPIRACAO_TOKEN = int(os.getenv("MINUTOS_EXPIRACAO_TOKEN", "30"))
 DIAS_EXPIRACAO_REFRESH = int(os.getenv("DIAS_EXPIRACAO_REFRESH", "30"))
+
+# ---------- LGPD ----------
+# Versão atual dos Termos de Uso e da Política de Privacidade.
+# Mudou o texto dos documentos? Mude a versão: o aceite de cada pessoa fica
+# registrado com a versão que ela leu.
+VERSAO_TERMOS = "2026-12-07"
+# Contato do Encarregado de Dados (art. 41). Troque pelo e-mail real antes de lançar.
+CONTATO_ENCARREGADO = os.getenv("CONTATO_ENCARREGADO", "privacidade@homeinwork.com.br")

@@ -32,7 +32,8 @@ def get_usuario_atual(
     if usuario_id is None:
         raise erro_credenciais
     usuario = db.get(models.Usuario, usuario_id)
-    if usuario is None:  # o usuário pode ter sido apagado depois que o token foi criado
+    # A conta pode ter sido excluída depois que o token foi criado
+    if usuario is None or usuario.anonimizado_em is not None:
         raise erro_credenciais
     return usuario
 

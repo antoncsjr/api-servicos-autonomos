@@ -62,7 +62,11 @@ def avaliar_pedido(
 @router.get("/prestadores/{prestador_id}/avaliacoes", response_model=schemas.AvaliacoesDoPrestador)
 def avaliacoes_do_prestador(prestador_id: int, db: Session = Depends(get_db)):
     prestador = db.get(models.Usuario, prestador_id)
-    if not prestador or prestador.tipo != models.TipoUsuario.PRESTADOR:
+    if (
+        not prestador
+        or prestador.tipo != models.TipoUsuario.PRESTADOR
+        or prestador.anonimizado_em is not None
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestador não encontrado")
 
     avaliacoes = db.scalars(

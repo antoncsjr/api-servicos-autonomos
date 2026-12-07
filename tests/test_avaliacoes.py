@@ -190,7 +190,7 @@ def test_media_aparece_no_servico_e_no_perfil(client, servico, pedido_concluido,
     avaliar(client, pedido_concluido["id"], cliente_logado[1], nota=5)
 
     no_servico = client.get(f"/servicos/{servico['id']}").json()["prestador"]
-    no_perfil = client.get(f"/usuarios/{prestador['id']}").json()
+    no_perfil = client.get(f"/prestadores/{prestador['id']}").json()
 
     assert no_servico["media_avaliacoes"] == 5.0
     assert no_servico["total_avaliacoes"] == 1

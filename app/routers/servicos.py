@@ -51,7 +51,11 @@ def listar_servicos(
     Busca de serviços. Todos os filtros são opcionais:
     /servicos?categoria_id=1&cidade=Recife&ordenar=melhor_avaliados
     """
-    consulta = select(models.Servico).join(models.Servico.prestador)
+    consulta = (
+        select(models.Servico)
+        .join(models.Servico.prestador)
+        .where(models.Usuario.anonimizado_em.is_(None))  # some quem excluiu a conta
+    )
     if categoria_id is not None:
         consulta = consulta.where(models.Servico.categoria_id == categoria_id)
     if cidade:
@@ -70,8 +74,13 @@ def listar_servicos(
 
 @router.get("/servicos/{servico_id}", response_model=schemas.ServicoResposta)
 def buscar_servico(servico_id: int, db: Session = Depends(get_db)):
+    return buscar_servico_disponivel(servico_id, db)
+
+
+def buscar_servico_disponivel(servico_id: int, db: Session) -> models.Servico:
+    """Serviço que existe E cujo prestador não excluiu a conta. Usado também nos pedidos."""
     servico = db.get(models.Servico, servico_id)
-    if not servico:
+    if not servico or servico.prestador.anonimizado_em is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Serviço não encontrado")
     return servico
 

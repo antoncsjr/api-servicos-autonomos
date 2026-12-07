@@ -12,6 +12,7 @@ from app import models, schemas
 from app.database import get_db
 from app.dependencias import get_cliente_atual, get_usuario_atual
 from app.regras_pedido import SemPermissao, TransicaoInvalida, validar_transicao
+from app.routers.servicos import buscar_servico_disponivel
 
 router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
 
@@ -34,9 +35,7 @@ def criar_pedido(
     cliente: models.Usuario = Depends(get_cliente_atual),
     db: Session = Depends(get_db),
 ):
-    servico = db.get(models.Servico, dados.servico_id)
-    if not servico:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Serviço não encontrado")
+    servico = buscar_servico_disponivel(dados.servico_id, db)
 
     pedido = models.Pedido(
         **dados.model_dump(),
