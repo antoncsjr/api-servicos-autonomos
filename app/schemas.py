@@ -40,6 +40,15 @@ class RefreshTokenEntrada(BaseModel):
 
 
 # ---------- Usuário ----------
+def normalizar_email(email: str) -> str:
+    """
+    E-mail sempre minúsculo e sem espaços: "Ana@Teste.com " -> "ana@teste.com".
+    Sem isso, "Ana@..." e "ana@..." virariam duas contas, e o login falharia
+    por causa de uma letra maiúscula que o celular colocou sozinho.
+    """
+    return email.strip().lower()
+
+
 class UsuarioCriar(BaseModel):
     nome: str = Field(min_length=2, max_length=120)
     email: EmailStr
@@ -55,6 +64,20 @@ class UsuarioCriar(BaseModel):
         description="A pessoa leu e aceitou os Termos de Uso e a Política de Privacidade",
     )
     declara_maior_de_18: bool = Field(description="A pessoa declara ter 18 anos ou mais")
+
+    @field_validator("email")
+    @classmethod
+    def email_minusculo(cls, valor: str) -> str:
+        return normalizar_email(valor)
+
+    @field_validator("nome")
+    @classmethod
+    def nome_arrumado(cls, valor: str) -> str:
+        # "  ana   souza " -> "ana souza" (e só espaços não vale como nome)
+        valor = " ".join(valor.split())
+        if len(valor) < 2:
+            raise ValueError("Escreva seu nome (pelo menos 2 letras)")
+        return valor
 
     @field_validator("aceite_termos_e_privacidade", "declara_maior_de_18")
     @classmethod
@@ -78,6 +101,11 @@ class UsuarioAtualizar(BaseModel):
     telefone: str | None = None
     cidade: str | None = None
     bio: str | None = None
+
+    @field_validator("email")
+    @classmethod
+    def email_minusculo(cls, valor: str | None) -> str | None:
+        return normalizar_email(valor) if valor else valor
 
 
 class UsuarioResposta(BaseModel):
