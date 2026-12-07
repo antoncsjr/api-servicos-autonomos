@@ -1,0 +1,11 @@
+# Ambiente virtual do Python (cada pessoa cria o seu)
+.venv/
+__pycache__/
+*.pyc
+
+# Banco de dados local e fotos enviadas (não vão para o Git)
+*.db
+uploads/
+
+# Configurações do editor
+.vscode/
