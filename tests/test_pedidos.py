@@ -1,43 +1,12 @@
-"""Testes de integração dos pedidos: o fluxo completo pela API."""
+"""
+Testes de integração dos pedidos: o fluxo completo pela API.
+As fixtures servico, cliente_logado e pedido estão no conftest.py.
+"""
 from datetime import datetime, timedelta
 
-import pytest
+from tests.conftest import AMANHA, mudar_status
 
-AMANHA = (datetime.now() + timedelta(days=1)).replace(microsecond=0).isoformat()
 ONTEM = (datetime.now() - timedelta(days=1)).replace(microsecond=0).isoformat()
-
-
-@pytest.fixture
-def servico(client, prestador_logado, categoria):
-    _, headers = prestador_logado
-    resposta = client.post("/servicos", headers=headers, json={
-        "titulo": "Instalação de chuveiro",
-        "preco": "120.00",
-        "unidade_preco": "por_servico",
-        "categoria_id": categoria["id"],
-    })
-    return resposta.json()
-
-
-@pytest.fixture
-def cliente_logado(criar_usuario, login):
-    usuario = criar_usuario("cliente", email="ana@teste.com")
-    return usuario, login("ana@teste.com")
-
-
-@pytest.fixture
-def pedido(client, servico, cliente_logado):
-    _, headers = cliente_logado
-    resposta = client.post("/pedidos", headers=headers, json={
-        "servico_id": servico["id"],
-        "data_desejada": AMANHA,
-        "endereco": "Rua das Flores, 123",
-    })
-    return resposta.json()
-
-
-def mudar_status(client, pedido_id, novo_status, headers):
-    return client.patch(f"/pedidos/{pedido_id}/status", json={"status": novo_status}, headers=headers)
 
 
 # ---------- Criar ----------

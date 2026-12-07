@@ -7,13 +7,18 @@ Relacionamentos:
     Servico             1 ── N FotoTrabalho (um serviço tem várias fotos de trabalhos feitos)
     Usuario (cliente)   1 ── N Pedido      (um cliente faz vários pedidos)
     Servico             1 ── N Pedido      (um serviço recebe vários pedidos)
+    Pedido              1 ── 1 Avaliacao   (cada pedido concluído pode ter UMA avaliação)
+    Avaliacao           1 ── N AvaliacaoPontoForte (pontos fortes marcados pelo cliente)
 """
 import enum
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Numeric, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import (
+    CheckConstraint, DateTime, Enum, ForeignKey, Numeric, String, Text, UniqueConstraint,
+    func, select,
+)
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.database import Base
 
@@ -136,3 +141,99 @@ class Pedido(Base):
     cliente: Mapped[Usuario] = relationship(foreign_keys=[cliente_id])
     prestador: Mapped[Usuario] = relationship(foreign_keys=[prestador_id])
     servico: Mapped[Servico] = relationship()
+    avaliacao: Mapped["Avaliacao | None"] = relationship(back_populates="pedido")
+
+
+class Avaliacao(Base):
+    """Nota de 1 a 5 que o cliente dá depois que o pedido é concluído."""
+    __tablename__ = "avaliacoes"
+    # Regra garantida pelo PRÓPRIO BANCO: mesmo que alguém esqueça a validação
+    # na API, o banco se recusa a gravar uma nota fora de 1 a 5.
+    __table_args__ = (CheckConstraint("nota BETWEEN 1 AND 5", name="nota_entre_1_e_5"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nota: Mapped[int]
+    comentario: Mapped[str | None] = mapped_column(Text)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    # unique=True: o banco não aceita duas avaliações para o mesmo pedido
+    pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), unique=True)
+    pedido: Mapped[Pedido] = relationship(back_populates="avaliacao")
+
+    # Uma avaliação pode ter VÁRIOS pontos fortes -> relação 1:N com outra tabela.
+    # cascade: se a avaliação for apagada, os pontos fortes dela vão junto.
+    # order_by: sem isso o banco devolve em qualquer ordem; pelo id, sai na
+    # mesma ordem em que o cliente marcou.
+    pontos_fortes_registros: Mapped[list["AvaliacaoPontoForte"]] = relationship(
+        back_populates="avaliacao",
+        cascade="all, delete-orphan",
+        order_by="AvaliacaoPontoForte.id",
+    )
+
+    @property
+    def autor(self) -> Usuario:
+        """Quem avaliou é sempre o cliente do pedido (não precisa de outra coluna)."""
+        return self.pedido.cliente
+
+    @property
+    def pontos_fortes(self) -> list["PontoForte"]:
+        """Atalho: só a lista de pontos fortes, sem os detalhes da tabela."""
+        return [registro.ponto_forte for registro in self.pontos_fortes_registros]
+
+
+class PontoForte(str, enum.Enum):
+    """
+    Lista FECHADA de pontos fortes (como os "elogios" do Uber).
+    Por que não deixar o cliente escrever? Porque com opções fixas dá para
+    CONTAR: "12 clientes elogiaram a pontualidade do João". Texto livre já
+    existe no comentário.
+    """
+    PONTUALIDADE = "pontualidade"
+    CAPRICHO = "capricho"
+    EDUCACAO = "educacao"
+    PRECO_JUSTO = "preco_justo"
+    LIMPEZA = "limpeza"
+    COMUNICACAO = "comunicacao"
+    RAPIDEZ = "rapidez"
+
+
+class AvaliacaoPontoForte(Base):
+    """Cada linha = um ponto forte marcado em uma avaliação."""
+    __tablename__ = "avaliacao_pontos_fortes"
+    # A mesma avaliação não pode marcar o mesmo ponto forte duas vezes
+    __table_args__ = (UniqueConstraint("avaliacao_id", "ponto_forte", name="ponto_forte_unico"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    avaliacao_id: Mapped[int] = mapped_column(ForeignKey("avaliacoes.id"))
+    ponto_forte: Mapped[PontoForte] = mapped_column(Enum(PontoForte))
+
+    avaliacao: Mapped[Avaliacao] = relationship(back_populates="pontos_fortes_registros")
+
+
+# ---------------------------------------------------------------------------
+# Média e total de avaliações do prestador, calculados PELO BANCO.
+#
+# column_property = um "campo calculado": não é uma coluna de verdade na tabela
+# usuarios; toda vez que um usuário é carregado, o SQLAlchemy roda junto uma
+# subconsulta. Em SQL, seria algo assim:
+#
+#   SELECT ROUND(AVG(avaliacoes.nota), 1)
+#   FROM avaliacoes JOIN pedidos ON pedidos.id = avaliacoes.pedido_id
+#   WHERE pedidos.prestador_id = usuarios.id
+#
+# Fica aqui embaixo porque precisa que Pedido e Avaliacao já existam.
+# ---------------------------------------------------------------------------
+Usuario.media_avaliacoes = column_property(
+    select(func.round(func.avg(Avaliacao.nota), 1))
+    .join(Pedido, Pedido.id == Avaliacao.pedido_id)
+    .where(Pedido.prestador_id == Usuario.id)
+    .correlate_except(Avaliacao, Pedido)
+    .scalar_subquery()
+)
+Usuario.total_avaliacoes = column_property(
+    select(func.count(Avaliacao.id))
+    .join(Pedido, Pedido.id == Avaliacao.pedido_id)
+    .where(Pedido.prestador_id == Usuario.id)
+    .correlate_except(Avaliacao, Pedido)
+    .scalar_subquery()
+)

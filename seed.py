@@ -10,6 +10,7 @@ Usuários de teste criados (senha de todos: senha12345):
     joao@teste.com   -> prestador
     ana@teste.com    -> cliente
 """
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -57,18 +58,49 @@ def main():
             print("  já existe: Elétrica")
 
         print("Serviço:")
-        if not db.scalar(select(models.Servico).where(models.Servico.prestador_id == joao.id)):
-            db.add(models.Servico(
+        servico = db.scalar(select(models.Servico).where(models.Servico.prestador_id == joao.id))
+        if not servico:
+            servico = models.Servico(
                 titulo="Instalação de chuveiro",
                 descricao="Instalação completa com troca de resistência",
                 preco=Decimal("120.00"),
                 unidade_preco=models.UnidadePreco.POR_SERVICO,
                 prestador_id=joao.id,
                 categoria_id=eletrica.id,
-            ))
+            )
+            db.add(servico)
+            db.flush()
             print("  criado:    Instalação de chuveiro (do João)")
         else:
             print("  o João já tem serviço cadastrado")
+
+        print("Pedido concluído e avaliado:")
+        ja_avaliado = db.scalar(
+            select(models.Avaliacao).join(models.Avaliacao.pedido)
+            .where(models.Pedido.prestador_id == joao.id)
+        )
+        if not ja_avaliado:
+            ana = db.scalar(select(models.Usuario).where(models.Usuario.email == "ana@teste.com"))
+            pedido = models.Pedido(
+                cliente_id=ana.id, prestador_id=joao.id, servico_id=servico.id,
+                data_desejada=datetime.now() - timedelta(days=7),
+                endereco="Rua das Flores, 123", preco_no_pedido=servico.preco,
+                status=models.StatusPedido.CONCLUIDO,
+            )
+            db.add(pedido)
+            db.flush()
+            ja_avaliado = models.Avaliacao(pedido_id=pedido.id, nota=5, comentario="Pontual e caprichoso!")
+            db.add(ja_avaliado)
+            print("  criado:    pedido da Ana para o João, avaliado com 5 estrelas")
+        else:
+            print("  o João já tem avaliação")
+
+        if not ja_avaliado.pontos_fortes_registros:
+            ja_avaliado.pontos_fortes_registros = [
+                models.AvaliacaoPontoForte(ponto_forte=models.PontoForte.PONTUALIDADE),
+                models.AvaliacaoPontoForte(ponto_forte=models.PontoForte.CAPRICHO),
+            ]
+            print("  pontos fortes adicionados: pontualidade, capricho")
 
         db.commit()  # grava tudo de uma vez
     print("Pronto!")

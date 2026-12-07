@@ -7,7 +7,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-55%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-77%20passando-brightgreen)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
 
@@ -17,9 +17,11 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Login com JWT** e rotas protegidas por perfil (cliente / prestador)
 - **Serviços** com preço e forma de cobrança (por hora, dia, serviço ou m²)
 - **Portfólio**: upload de fotos de trabalhos já feitos, com validação de tipo e tamanho
-- **Busca** de serviços por categoria e cidade
+- **Busca** de serviços por categoria e cidade, com ordenação pelos mais bem avaliados
 - **Pedidos** com ciclo de vida controlado por uma máquina de estados
-- **55 testes automatizados** (unidade e integração) com pytest
+- **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
+  (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
+- **77 testes automatizados** (unidade e integração) com pytest
 
 ## Tecnologias
 
@@ -61,6 +63,8 @@ erDiagram
     USUARIO ||--o{ PEDIDO : "faz (cliente)"
     USUARIO ||--o{ PEDIDO : "recebe (prestador)"
     SERVICO ||--o{ PEDIDO : recebe
+    PEDIDO ||--o| AVALIACAO : "recebe (1 por pedido)"
+    AVALIACAO ||--o{ AVALIACAO_PONTO_FORTE : marca
 ```
 
 ## Endpoints
@@ -73,7 +77,7 @@ erDiagram
 | GET | `/auth/me` | logado | Dados de quem está logado |
 | GET | `/categorias` | público | Lista as categorias |
 | POST | `/categorias` | público* | Cria uma categoria |
-| GET | `/servicos` | público | Busca serviços (filtros: `categoria_id`, `cidade`) |
+| GET | `/servicos` | público | Busca serviços (filtros: `categoria_id`, `cidade`; `ordenar=melhor_avaliados`) |
 | GET | `/servicos/{id}` | público | Detalhes de um serviço, com fotos |
 | POST | `/servicos` | prestador | Cadastra um serviço |
 | POST | `/servicos/{id}/fotos` | dono do serviço | Envia uma foto de trabalho feito |
@@ -81,6 +85,8 @@ erDiagram
 | GET | `/pedidos` | logado | Lista os pedidos feitos (cliente) ou recebidos (prestador) |
 | GET | `/pedidos/{id}` | participantes | Detalhes de um pedido |
 | PATCH | `/pedidos/{id}/status` | participantes | Aceitar, recusar, iniciar, concluir ou cancelar |
+| POST | `/pedidos/{id}/avaliacao` | cliente do pedido | Avalia um pedido concluído (nota, comentário e pontos fortes) |
+| GET | `/prestadores/{id}/avaliacoes` | público | Média, pontos fortes mais citados e lista de avaliações |
 
 \* Futuramente restrito a administradores.
 
@@ -115,7 +121,7 @@ app/
   main.py           -> cria a aplicação e registra as rotas
   config.py         -> configurações (chave do JWT, validade do token)
   database.py       -> conexão com o banco
-  models.py         -> tabelas (Usuario, Categoria, Servico, FotoTrabalho, Pedido)
+  models.py         -> tabelas (Usuario, Categoria, Servico, FotoTrabalho, Pedido, Avaliacao)
   schemas.py        -> formato e validação dos dados de entrada e saída
   security.py       -> hash de senhas e tokens JWT
   dependencias.py   -> identifica o usuário logado a partir do token
@@ -133,7 +139,7 @@ seed.py             -> popula o banco com dados de teste
 - [x] Busca por categoria e cidade
 - [x] Pedidos com máquina de estados
 - [x] Testes automatizados
-- [ ] Avaliações (nota de 1 a 5 e média do prestador)
+- [x] Avaliações (nota de 1 a 5 e média do prestador)
 - [ ] Perfil de administrador
 - [ ] PostgreSQL + migrations com Alembic
 - [ ] Busca por localização (prestadores próximos)
