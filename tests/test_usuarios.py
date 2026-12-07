@@ -5,11 +5,11 @@ Todo teste segue o padrão AAA:
   Arrange (preparar) -> Act (agir) -> Assert (conferir o resultado)
 O nome do teste deve dizer o que ele garante, como uma frase.
 """
-from tests.conftest import ACEITES_LGPD
+from tests.conftest import ACEITES_LGPD, LOCAL_E_CONTATO
 
 
 def cadastro(**campos):
-    return {"nome": "Ana", "email": "ana@teste.com", "senha": "senha12345", "tipo": "cliente",
+    return {"nome": "Ana", "email": "ana@teste.com", "senha": "senha12345", **LOCAL_E_CONTATO,
             **ACEITES_LGPD, **campos}
 
 

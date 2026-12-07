@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import arquivos, models, schemas
 from app.database import get_db
-from app.dependencias import get_usuario_atual
+from app.dependencias import exigir_cadastro_completo, get_usuario_atual
 
 router = APIRouter(tags=["Serviços"])
 
@@ -24,6 +24,8 @@ def criar_servico(
     prestador: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
+    # Sem cidade/estado, o serviço não apareceria em nenhuma busca por região
+    exigir_cadastro_completo(prestador, "anunciar um serviço")
     if not db.get(models.Categoria, dados.categoria_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Categoria não encontrada")
 
@@ -49,12 +51,13 @@ def listar_servicos(
     q: str | None = Query(None, max_length=100, description="Palavras-chave. Ex.: pintura parede"),
     categoria_id: int | None = None,
     cidade: str | None = None,
+    uf: str | None = Query(None, min_length=2, max_length=2, description="Sigla do estado. Ex.: PE"),
     ordenar: Literal["recentes", "melhor_avaliados"] = "recentes",
     db: Session = Depends(get_db),
 ):
     """
     Busca de serviços. Todos os filtros são opcionais:
-    /servicos?q=pintura&cidade=Recife&ordenar=melhor_avaliados
+    /servicos?q=pintura&cidade=Recife&uf=PE&ordenar=melhor_avaliados
 
     Palavras-chave (q): CADA palavra precisa aparecer em algum lugar do serviço
     (título, descrição, categoria ou nome do prestador). Assim "pintura parede"
@@ -80,6 +83,8 @@ def listar_servicos(
         consulta = consulta.where(models.Servico.categoria_id == categoria_id)
     if cidade and cidade.strip():
         consulta = consulta.where(models.Usuario.cidade.ilike(cidade.strip()))
+    if uf:
+        consulta = consulta.where(models.Usuario.uf == uf.upper())
 
     if ordenar == "melhor_avaliados":
         # nulls_last: prestadores ainda sem avaliação vão para o fim da lista

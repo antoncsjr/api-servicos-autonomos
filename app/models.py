@@ -49,6 +49,9 @@ class Usuario(Base):
     senha_hash: Mapped[str] = mapped_column(String(255))
     telefone: Mapped[str | None] = mapped_column(String(20))
     cidade: Mapped[str | None] = mapped_column(String(100))
+    # Sigla do estado (UF), ex.: "PE". Junto com a cidade: "Recife - PE".
+    # Há cidades com o mesmo nome em estados diferentes (ex.: Bom Jesus existe em 5 estados).
+    uf: Mapped[str | None] = mapped_column(String(2))
     bio: Mapped[str | None] = mapped_column(Text)  # "sobre mim", aparece no perfil de quem oferece serviços
     # Caminho da foto de rosto (ex.: "/uploads/abc.jpg"). Vazio = o app mostra as iniciais.
     foto_perfil: Mapped[str | None] = mapped_column(String(255))
@@ -63,6 +66,16 @@ class Usuario(Base):
         back_populates="prestador", cascade="all, delete-orphan"
     )
     consentimentos: Mapped[list["Consentimento"]] = relationship(back_populates="usuario")
+
+    @property
+    def cadastro_completo(self) -> bool:
+        """
+        Tem cidade, estado e telefone? Obrigatórios para usar o app de verdade:
+        - quem oferece serviços é ENCONTRADO pela cidade;
+        - quem contrata mostra ao prestador de ONDE vem o pedido.
+        Contas antigas (de antes dessa regra) ficam False até a pessoa completar.
+        """
+        return bool(self.cidade and self.uf and self.telefone)
 
 
 class RegistroAcesso(Base):

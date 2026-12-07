@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-241%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-259%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -25,13 +25,14 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
   média de estrelas, pontos fortes, últimas avaliações e quantos serviços já concluiu
 - **Portfólio**: upload e remoção de fotos de trabalhos já feitos, com validação de tipo e tamanho
 - **Gestão dos serviços** pelo próprio prestador: editar preço e descrição, desativar e reativar
-- **Busca** de serviços por categoria e cidade, com ordenação pelos mais bem avaliados
+- **Cidade, estado e telefone obrigatórios**: o prestador é encontrado pela região e vê de onde vem cada pedido (contas antigas completam o cadastro antes de contratar ou anunciar)
+- **Busca** de serviços por categoria, cidade e estado, com ordenação pelos mais bem avaliados
 - **Pedidos** com ciclo de vida controlado por uma máquina de estados
 - **Pagamento** com taxa de 5% do app, dinheiro retido até a conclusão e aviso assinado do intermediador
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
-- **241 testes automatizados** (unidade, integração e migrations) com pytest
+- **259 testes automatizados** (unidade, integração e migrations) com pytest
 
 ## Privacidade e LGPD
 
