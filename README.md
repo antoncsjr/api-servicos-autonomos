@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-182%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-210%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -30,7 +30,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
-- **120 testes automatizados** (unidade, integração e migrations) com pytest
+- **210 testes automatizados** (unidade, integração e migrations) com pytest
 
 ## Privacidade e LGPD
 
@@ -81,13 +81,28 @@ stateDiagram-v2
     pendente --> aceito: prestador
     pendente --> recusado: prestador
     pendente --> cancelado: cliente
-    aceito --> em_andamento: prestador
+    aceito --> em_andamento: prestador digita o código do cliente
     aceito --> cancelado: cliente
-    em_andamento --> concluido: prestador
+    em_andamento --> aguardando_confirmacao: prestador ("terminei")
+    aguardando_confirmacao --> concluido: cliente confirma ou 48h sem resposta
+    aguardando_confirmacao --> em_disputa: cliente contesta com motivo
+    em_disputa --> concluido: cliente retira a contestação
+    em_disputa --> cancelado: prestador devolve o pagamento
     concluido --> [*]
     recusado --> [*]
     cancelado --> [*]
 ```
+
+### Início e conclusão justos para os dois lados
+
+- **Código de início:** ao aceitar, a API sorteia um código de 4 dígitos (`secrets`) que **só o cliente vê**.
+  O prestador digita esse código quando chega ao local (`POST /pedidos/{id}/iniciar`): é a prova de que
+  ele esteve lá. Depois de 5 erros, o código é trocado (evita "chutar" as 10 mil combinações).
+- **Ninguém conclui sozinho:** o prestador avisa que terminou; quem confirma é o cliente.
+- **Prazo de 48 horas:** se o cliente não responder, o pedido é concluído automaticamente
+  (o cliente não pode "segurar" o pagamento só sumindo).
+- **Contestação com motivo:** o cliente pode contestar (`POST /pedidos/{id}/contestar`), o pagamento
+  fica retido e a disputa é analisada com as provas registradas: horários de início e fim, motivo e chat.
 
 ## Modelo de dados
 
@@ -133,7 +148,9 @@ erDiagram
 | POST | `/pedidos` | cliente | Faz um pedido |
 | GET | `/pedidos` | logado | Lista os pedidos feitos (cliente) ou recebidos (prestador) |
 | GET | `/pedidos/{id}` | participantes | Detalhes de um pedido |
-| PATCH | `/pedidos/{id}/status` | participantes | Aceitar, recusar, iniciar, concluir ou cancelar |
+| PATCH | `/pedidos/{id}/status` | participantes | Aceitar, recusar, cancelar, "terminei" e confirmar a conclusão |
+| POST | `/pedidos/{id}/iniciar` | prestador do pedido | Inicia o serviço com o código que o cliente passa pessoalmente |
+| POST | `/pedidos/{id}/contestar` | cliente do pedido | Contesta o "terminei" com um motivo (pagamento fica retido) |
 | POST | `/pedidos/{id}/avaliacao` | cliente do pedido | Avalia um pedido concluído (nota, comentário e pontos fortes) |
 | GET | `/prestadores/{id}/avaliacoes` | público | Média, pontos fortes mais citados e lista de avaliações |
 | GET | `/pedidos/{id}/mensagens` | participantes | Conversa do pedido (`?depois_de=` traz só as novas) |

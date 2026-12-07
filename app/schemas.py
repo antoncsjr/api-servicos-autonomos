@@ -245,6 +245,17 @@ class PedidoResposta(BaseModel):
     prestador: UsuarioResumo
     criado_em: datetime
     atualizado_em: datetime
+    # Código de início: só aparece para o CLIENTE (para o prestador, sempre vazio).
+    # Se o prestador visse, poderia "iniciar" sem ter ido até a casa.
+    codigo_inicio: str | None = None
+    # Linha do tempo (UTC): servem de prova se houver discordância
+    iniciado_em: datetime | None = None
+    finalizado_em: datetime | None = None
+    prazo_confirmacao: datetime | None = None
+    contestado_em: datetime | None = None
+    motivo_contestacao: str | None = None
+    concluido_em: datetime | None = None
+    concluido_automaticamente: bool = False
     # Vazio enquanto o cliente não avaliou. O app usa isso para decidir se
     # mostra o botão "Avaliar" ou a avaliação já feita.
     # Entre aspas porque AvaliacaoResposta só é definida mais abaixo no arquivo
@@ -336,6 +347,23 @@ class ConsentimentoResposta(BaseModel):
     tipo: TipoConsentimento
     versao: str
     aceito_em: datetime
+
+
+class PedidoIniciar(BaseModel):
+    codigo: str = Field(min_length=4, max_length=4, pattern=r"^\d{4}$", description="Os 4 números do app do cliente")
+
+
+class PedidoContestar(BaseModel):
+    """O cliente precisa EXPLICAR o problema: contestar sem motivo seria injusto com o prestador."""
+    motivo: str = Field(min_length=10, max_length=1000)
+
+    @field_validator("motivo")
+    @classmethod
+    def motivo_de_verdade(cls, valor: str) -> str:
+        valor = valor.strip()
+        if len(valor) < 10:
+            raise ValueError("Explique o problema com pelo menos 10 letras")
+        return valor
 
 
 # ---------- Chat do pedido ----------

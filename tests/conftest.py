@@ -150,10 +150,23 @@ def pedido(client, servico, cliente_logado):
     return resposta.json()
 
 
+def levar_ate_em_andamento(client, pedido_id, headers_prestador, headers_cliente):
+    """Aceita e inicia com o código, como na vida real: o cliente "passa" o código."""
+    mudar_status(client, pedido_id, "aceito", headers_prestador)
+    codigo = client.get(f"/pedidos/{pedido_id}", headers=headers_cliente).json()["codigo_inicio"]
+    resposta = client.post(f"/pedidos/{pedido_id}/iniciar", json={"codigo": codigo}, headers=headers_prestador)
+    assert resposta.status_code == 200, resposta.text
+
+
 @pytest.fixture
-def pedido_concluido(client, pedido, prestador_logado):
-    """O mesmo pedido, já levado até o status CONCLUIDO pelo prestador."""
-    _, headers = prestador_logado
-    for proximo in ["aceito", "em_andamento", "concluido"]:
-        mudar_status(client, pedido["id"], proximo, headers)
+def pedido_concluido(client, pedido, prestador_logado, cliente_logado):
+    """
+    O mesmo pedido levado até CONCLUIDO pelo caminho completo:
+    aceito -> código -> em andamento -> "terminei" -> cliente confirma.
+    """
+    _, headers_prestador = prestador_logado
+    _, headers_cliente = cliente_logado
+    levar_ate_em_andamento(client, pedido["id"], headers_prestador, headers_cliente)
+    mudar_status(client, pedido["id"], "aguardando_confirmacao", headers_prestador)
+    mudar_status(client, pedido["id"], "concluido", headers_cliente)
     return pedido

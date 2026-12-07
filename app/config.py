@@ -28,5 +28,14 @@ VERSAO_TERMOS = "2026-12-07"
 # Com 186, nunca apagamos antes do prazo da lei; e, pela LGPD, não guardamos muito além dele.
 DIAS_GUARDA_REGISTROS_ACESSO = 186
 
+# ---------- Conclusão do pedido ----------
+# Depois que o prestador diz "terminei", o cliente tem este prazo para confirmar
+# ou contestar. Passou do prazo sem resposta: o pedido é concluído sozinho
+# (protege o prestador de um cliente que some para não liberar o pagamento).
+HORAS_PARA_CONFIRMAR = int(os.getenv("HORAS_PARA_CONFIRMAR", "48"))
+# Errou o código de início este número de vezes: um código NOVO é gerado
+# (impede alguém de "chutar" os 10.000 códigos possíveis até acertar)
+TENTATIVAS_CODIGO_INICIO = 5
+
 # Contato do Encarregado de Dados (art. 41). Troque pelo e-mail real antes de lançar.
 CONTATO_ENCARREGADO = os.getenv("CONTATO_ENCARREGADO", "privacidade@homeinwork.com.br")
