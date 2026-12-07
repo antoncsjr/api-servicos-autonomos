@@ -1,0 +1,154 @@
+"""
+Endpoints de pagamento.
+
+O caminho do dinheiro:
+  1. Cliente: POST /pedidos/{id}/pagamento  -> recebe um link para pagar
+  2. Cliente paga NO INTERMEDIADOR (nunca no nosso app: não vemos cartão nem Pix)
+  3. Intermediador -> POST /pagamentos/webhook/{provedor}, aviso ASSINADO
+  4. API confere tudo e marca como RETIDO; o código de início aparece
+  5. Pedido concluído -> liberado ao prestador; cancelado -> devolvido ao cliente
+
+As regras e as conferências ficam em app/pagamentos.py.
+"""
+import json
+from decimal import Decimal
+from html import escape
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi.responses import HTMLResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import config, models, schemas
+from app.database import get_db
+from app.dependencias import get_cliente_atual
+from app.pagamentos import AvisoInvalido, assinar, processar_aviso, provedor_atual
+from app.routers.pedidos import buscar_pedido_do_usuario, para_resposta
+
+router = APIRouter(tags=["Pagamentos"])
+
+
+@router.get("/pagamentos/taxa", response_model=schemas.TaxaPlataforma)
+def ver_taxa():
+    """Taxa atual do Home In Work. O app usa para mostrar ao prestador quanto ele recebe."""
+    return schemas.TaxaPlataforma(
+        percentual=config.TAXA_PLATAFORMA_PERCENTUAL,
+        descricao="Descontada do valor que o prestador recebe. O cliente paga o preço anunciado.",
+    )
+
+
+@router.post("/pedidos/{pedido_id}/pagamento", response_model=schemas.CobrancaResposta)
+def pagar_pedido(
+    pedido_id: int,
+    request: Request,
+    cliente: models.Usuario = Depends(get_cliente_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    O cliente quer pagar: criamos a cobrança no intermediador e devolvemos o link.
+    Repare que o app NÃO manda valor nenhum: o valor sai do pedido, aqui no servidor.
+    Chamar de novo devolve a MESMA cobrança (nunca cobra duas vezes).
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, cliente, db)
+    if pedido.status != models.StatusPedido.ACEITO:
+        raise HTTPException(status.HTTP_409_CONFLICT, "O pagamento é feito depois que o profissional aceita o pedido")
+
+    provedor = provedor_atual()
+    pagamento = pedido.pagamento
+    if pagamento is not None and pagamento.status != models.StatusPagamento.AGUARDANDO:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Este pedido já foi pago")
+
+    if pagamento is None:
+        pagamento = models.Pagamento(
+            pedido=pedido,
+            provedor=provedor.nome,
+            valor=pedido.preco_no_pedido,
+            valor_taxa=pedido.valor_taxa,
+            valor_prestador=pedido.valor_prestador,
+            status=models.StatusPagamento.AGUARDANDO,
+        )
+        pagamento.id_externo = provedor.criar_cobranca(pagamento)
+        db.add(pagamento)
+        db.commit()
+        db.refresh(pedido)
+
+    link = provedor.link_pagamento(pagamento, str(request.base_url))
+    return schemas.CobrancaResposta(link_pagamento=link, pedido=para_resposta(pedido, cliente))
+
+
+@router.post("/pagamentos/webhook/{provedor}", include_in_schema=False)
+async def receber_aviso(
+    provedor: str,
+    request: Request,
+    x_assinatura: str = Header(default=""),
+    db: Session = Depends(get_db),
+):
+    """
+    Rota que SÓ o intermediador chama. Não tem login (quem chama é um servidor,
+    não uma pessoa): a segurança é a assinatura no cabeçalho X-Assinatura.
+    """
+    if provedor != config.PROVEDOR_PAGAMENTO:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    corpo = await request.body()  # o texto EXATO, byte a byte: é ele que foi assinado
+    try:
+        processar_aviso(db, corpo, x_assinatura)
+    except AvisoInvalido as erro:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(erro))
+    return {"recebido": True}
+
+
+# ---------------------------------------------------------------------------
+# Tela de pagamento do intermediador SIMULADO
+# (faz o papel da página do Mercado Pago/Asaas; some quando o provedor for outro)
+# ---------------------------------------------------------------------------
+def buscar_cobranca_simulada(id_externo: str, db: Session) -> models.Pagamento:
+    if config.PROVEDOR_PAGAMENTO != "simulado":
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    pagamento = db.scalar(select(models.Pagamento).where(models.Pagamento.id_externo == id_externo))
+    if pagamento is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cobrança não encontrada")
+    return pagamento
+
+
+def pagina(titulo: str, corpo: str) -> HTMLResponse:
+    return HTMLResponse(f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{escape(titulo)}</title>
+<style>body{{font-family:-apple-system,system-ui,sans-serif;max-width:420px;margin:40px auto;padding:0 20px;color:#222}}
+.caixa{{border:1px solid #ddd;border-radius:16px;padding:20px}}.valor{{font-size:36px;font-weight:700;margin:8px 0}}
+button{{width:100%;padding:16px;font-size:17px;font-weight:600;border:0;border-radius:12px;background:#11705A;color:#fff}}
+.aviso{{background:#FAEEDA;color:#854F0B;border-radius:10px;padding:10px;font-size:14px;margin-bottom:16px}}</style>
+</head><body><div class="aviso">Pagamento SIMULADO, para testes. Nenhum dinheiro de verdade é cobrado.</div>
+<div class="caixa">{corpo}</div></body></html>""")
+
+
+def em_reais(valor: Decimal) -> str:
+    return "R$ " + f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+@router.get("/pagamentos/simulado/{id_externo}", include_in_schema=False)
+def tela_pagamento_simulado(id_externo: str, db: Session = Depends(get_db)):
+    pagamento = buscar_cobranca_simulada(id_externo, db)
+    if pagamento.status != models.StatusPagamento.AGUARDANDO:
+        return pagina("Pagamento", "<h2>Esta cobrança já foi paga ou cancelada.</h2><p>Pode voltar ao app.</p>")
+    servico = escape(pagamento.pedido.servico.titulo)
+    return pagina("Pagar", f"""<p>Home In Work · pedido nº {pagamento.pedido_id}</p><p>{servico}</p>
+<div class="valor">{em_reais(pagamento.valor)}</div><p>Pix (simulado)</p>
+<form method="post"><button type="submit">Pagar agora</button></form>""")
+
+
+@router.post("/pagamentos/simulado/{id_externo}", include_in_schema=False)
+def confirmar_pagamento_simulado(id_externo: str, db: Session = Depends(get_db)):
+    """
+    O "banco de mentira" aprovou: montamos o aviso EXATAMENTE como um
+    intermediador de verdade mandaria (assinado) e passamos pela mesma porta
+    de entrada (processar_aviso), com todas as conferências.
+    """
+    pagamento = buscar_cobranca_simulada(id_externo, db)
+    aviso = json.dumps({"id_externo": id_externo, "evento": "pagamento_aprovado", "valor": str(pagamento.valor)})
+    corpo = aviso.encode()
+    try:
+        processar_aviso(db, corpo, assinar(corpo))
+    except AvisoInvalido as erro:
+        return pagina("Pagamento", f"<h2>Não deu certo</h2><p>{escape(str(erro))}</p>")
+    return pagina("Pago", "<h2>Pagamento aprovado ✅</h2><p>O valor fica guardado com segurança até o "
+                          "serviço ser concluído. Pode voltar ao app.</p>")

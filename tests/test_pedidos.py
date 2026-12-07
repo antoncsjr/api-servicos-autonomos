@@ -4,7 +4,7 @@ As fixtures servico, cliente_logado e pedido estão no conftest.py.
 """
 from datetime import datetime, timedelta
 
-from tests.conftest import AMANHA, mudar_status
+from tests.conftest import AMANHA, mudar_status, pagar
 
 ONTEM = (datetime.now() - timedelta(days=1)).replace(microsecond=0).isoformat()
 
@@ -73,6 +73,7 @@ def test_fluxo_completo_ate_concluido(client, pedido, prestador_logado, cliente_
     _, headers_cliente = cliente_logado
 
     assert mudar_status(client, pedido["id"], "aceito", headers_prestador).json()["status"] == "aceito"
+    pagar(client, pedido["id"], headers_cliente)
     codigo = client.get(f"/pedidos/{pedido['id']}", headers=headers_cliente).json()["codigo_inicio"]
     iniciado = client.post(f"/pedidos/{pedido['id']}/iniciar", json={"codigo": codigo}, headers=headers_prestador)
     assert iniciado.json()["status"] == "em_andamento"

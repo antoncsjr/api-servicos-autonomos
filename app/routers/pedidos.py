@@ -4,8 +4,9 @@ Endpoints de pedidos: o cliente solicita um serviço e o prestador responde.
 Todas as rotas exigem login. Cada pessoa só enxerga os pedidos em que
 ela participa (como cliente ou como prestador).
 
-O passo a passo justo (veja app/regras_pedido.py):
-  1. Prestador aceita        -> o app do CLIENTE ganha um código de 4 números
+O passo a passo justo (veja app/regras_pedido.py e app/pagamentos.py):
+  1. Prestador aceita        -> o cliente paga (o dinheiro fica RETIDO) e só
+                                então o app dele mostra um código de 4 números
   2. Prestador chega no local -> POST /pedidos/{id}/iniciar com o código
   3. Prestador termina        -> PATCH status "aguardando_confirmacao"
   4. Cliente confirma         -> PATCH status "concluido"
@@ -22,6 +23,7 @@ from sqlalchemy.orm import Session
 from app import config, models, schemas
 from app.database import get_db
 from app.dependencias import get_cliente_atual, get_prestador_atual, get_usuario_atual
+from app.pagamentos import calcular_valores, esta_pago, sincronizar_pagamentos
 from app.regras_pedido import ROTA_PROPRIA, SemPermissao, TransicaoInvalida, validar_transicao
 from app.routers.servicos import buscar_servico_disponivel
 from app.security import agora_utc
@@ -59,15 +61,17 @@ def concluir_prazos_vencidos(db: Session) -> None:
         .values(status=models.StatusPedido.CONCLUIDO, concluido_em=agora, concluido_automaticamente=True)
     )
     db.commit()
+    # Concluído pelo prazo também libera o pagamento ao prestador
+    sincronizar_pagamentos(db)
 
 
 def para_resposta(pedido: models.Pedido, usuario: models.Usuario) -> schemas.PedidoResposta:
     """
     Monta a resposta do pedido PARA ESTA PESSOA. A diferença: o código de início
-    só vai para o cliente. Para o prestador, ele sai vazio.
+    só vai para o cliente, e só depois que ele pagou. Para o prestador, sempre vazio.
     """
     resposta = schemas.PedidoResposta.model_validate(pedido)
-    if usuario.id != pedido.cliente_id:
+    if usuario.id != pedido.cliente_id or not esta_pago(pedido):
         resposta.codigo_inicio = None
     return resposta
 
@@ -92,12 +96,18 @@ def criar_pedido(
     db: Session = Depends(get_db),
 ):
     servico = buscar_servico_disponivel(dados.servico_id, db)
+    # A taxa é calculada AGORA e fica gravada: o prestador vê exatamente
+    # quanto vai receber antes de aceitar
+    percentual, taxa, valor_prestador = calcular_valores(servico.preco)
 
     pedido = models.Pedido(
         **dados.model_dump(),
         cliente_id=cliente.id,
         prestador_id=servico.prestador_id,
         preco_no_pedido=servico.preco,  # congela o preço atual
+        taxa_percentual=percentual,
+        valor_taxa=taxa,
+        valor_prestador=valor_prestador,
         status=models.StatusPedido.PENDENTE,
     )
     db.add(pedido)
@@ -170,6 +180,8 @@ def mudar_status(
 
     pedido.status = novo
     db.commit()
+    # Concluído -> libera o dinheiro; cancelado -> devolve (ou anula a cobrança)
+    sincronizar_pagamentos(db)
     db.refresh(pedido)
     return para_resposta(pedido, usuario)
 
@@ -188,6 +200,11 @@ def iniciar_com_codigo(
     pedido = buscar_pedido_do_usuario(pedido_id, prestador, db)
     if pedido.status != models.StatusPedido.ACEITO:
         raise HTTPException(status.HTTP_409_CONFLICT, "Só dá para iniciar um pedido aceito")
+    if not esta_pago(pedido):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "O cliente ainda não pagou. Aguarde a confirmação do pagamento antes de ir ao local.",
+        )
 
     # compare_digest: compara sem "vazar" pelo tempo de resposta quantos números acertou
     if not secrets.compare_digest(dados.codigo, pedido.codigo_inicio or ""):

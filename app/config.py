@@ -11,6 +11,7 @@ DOIS TOKENS (padrão usado por apps como iFood e Uber):
   fica guardado no celular e pode ser cancelado no servidor (logout).
 """
 import os
+from decimal import Decimal
 
 SECRET_KEY = os.getenv("SECRET_KEY", "chave-de-desenvolvimento-troque-em-producao")
 ALGORITMO_JWT = "HS256"
@@ -36,6 +37,18 @@ HORAS_PARA_CONFIRMAR = int(os.getenv("HORAS_PARA_CONFIRMAR", "48"))
 # Errou o código de início este número de vezes: um código NOVO é gerado
 # (impede alguém de "chutar" os 10.000 códigos possíveis até acertar)
 TENTATIVAS_CODIGO_INICIO = 5
+
+# ---------- Pagamento ----------
+# Taxa do Home In Work, em %, descontada do valor que o PRESTADOR recebe.
+# Ex.: serviço de R$ 100,00 -> cliente paga 100,00, prestador recebe 95,00.
+TAXA_PLATAFORMA_PERCENTUAL = Decimal(os.getenv("TAXA_PLATAFORMA_PERCENTUAL", "5"))
+# Qual intermediador de pagamento usar. "simulado" = de mentira, para estudar e testar
+# sem conta em lugar nenhum. Depois: "mercadopago" ou "asaas".
+PROVEDOR_PAGAMENTO = os.getenv("PROVEDOR_PAGAMENTO", "simulado")
+# Segredo combinado com o intermediador para ASSINAR os avisos de pagamento (webhook).
+# Quem não sabe o segredo não consegue fabricar um aviso de "pago". Em produção vem
+# da variável de ambiente, nunca do código.
+PAGAMENTO_WEBHOOK_SEGREDO = os.getenv("PAGAMENTO_WEBHOOK_SEGREDO", "segredo-de-desenvolvimento-troque")
 
 # Contato do Encarregado de Dados (art. 41). Troque pelo e-mail real antes de lançar.
 CONTATO_ENCARREGADO = os.getenv("CONTATO_ENCARREGADO", "privacidade@homeinwork.com.br")
