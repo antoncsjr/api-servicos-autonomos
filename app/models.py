@@ -10,6 +10,7 @@ Relacionamentos:
     Pedido              1 ── 1 Avaliacao   (cada pedido concluído pode ter UMA avaliação)
     Avaliacao           1 ── N AvaliacaoPontoForte (pontos fortes marcados pelo cliente)
     Pedido              1 ── N Mensagem    (o chat entre cliente e prestador do pedido)
+    Pedido              1 ── 1 Pagamento   (o dinheiro do pedido: retido, liberado ou devolvido)
 """
 import enum
 from datetime import datetime
@@ -202,6 +203,12 @@ class Pedido(Base):
     # "Foto" do preço no momento do pedido. Se o prestador mudar o preço do serviço
     # amanhã, os pedidos antigos continuam com o valor que foi combinado.
     preco_no_pedido: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # ----- Taxa do Home In Work, também "congelada" na hora do pedido -----
+    # Se a taxa mudar no futuro, o pedido continua com a que o prestador viu ao aceitar.
+    # O cliente paga preco_no_pedido; o prestador recebe valor_prestador.
+    taxa_percentual: Mapped[Decimal] = mapped_column(Numeric(5, 2), server_default="0")
+    valor_taxa: Mapped[Decimal] = mapped_column(Numeric(10, 2), server_default="0")
+    valor_prestador: Mapped[Decimal] = mapped_column(Numeric(10, 2), server_default="0")
 
     # ----- Início com código (prova de que o prestador esteve no local) -----
     # 4 números que SÓ o cliente vê. O prestador pede ao chegar e digita no app dele.
@@ -236,6 +243,46 @@ class Pedido(Base):
     prestador: Mapped[Usuario] = relationship(foreign_keys=[prestador_id])
     servico: Mapped[Servico] = relationship()
     avaliacao: Mapped["Avaliacao | None"] = relationship(back_populates="pedido")
+    pagamento: Mapped["Pagamento | None"] = relationship(back_populates="pedido")
+
+
+class StatusPagamento(str, enum.Enum):
+    """Onde está o dinheiro do pedido."""
+    AGUARDANDO = "aguardando"  # cobrança criada, o cliente ainda não pagou
+    RETIDO = "retido"          # pago; o dinheiro fica GUARDADO, nem com o cliente nem com o prestador
+    LIBERADO = "liberado"      # pedido concluído: repassado ao prestador (já sem a taxa)
+    DEVOLVIDO = "devolvido"    # pedido cancelado depois de pago: voltou para o cliente
+    CANCELADO = "cancelado"    # pedido cancelado antes de pagar: a cobrança foi anulada
+
+
+class Pagamento(Base):
+    """
+    O pagamento de um pedido. Quem MUDA o status dele:
+    - AGUARDANDO -> RETIDO: SÓ o intermediador de pagamento, por um aviso
+      assinado (webhook). O app do cliente nunca consegue dizer "paguei".
+    - RETIDO -> LIBERADO / DEVOLVIDO: a própria API, seguindo o status do pedido
+      (concluído libera; cancelado devolve). Ninguém aperta um botão de "liberar".
+    """
+    __tablename__ = "pagamentos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Qual intermediador (por enquanto "simulado"; depois "mercadopago", "asaas"...)
+    provedor: Mapped[str] = mapped_column(String(30))
+    # O número da cobrança LÁ no intermediador. unique: um aviso nunca cai em dois pagamentos.
+    id_externo: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    status: Mapped[StatusPagamento] = mapped_column(Enum(StatusPagamento), default=StatusPagamento.AGUARDANDO)
+    # Cópia dos valores do pedido: o aviso do intermediador precisa bater com "valor"
+    valor: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    valor_taxa: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    valor_prestador: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    pago_em: Mapped[datetime | None] = mapped_column(DateTime)
+    liberado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    devolvido_em: Mapped[datetime | None] = mapped_column(DateTime)
+
+    # unique: cada pedido tem no máximo UM pagamento (impossível cobrar duas vezes)
+    pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), unique=True)
+    pedido: Mapped[Pedido] = relationship(back_populates="pagamento")
 
 
 class Avaliacao(Base):
