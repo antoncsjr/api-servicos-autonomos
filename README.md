@@ -1,60 +1,141 @@
 # API de Serviços Autônomos
 
-API que conecta **clientes** a **prestadores de serviço autônomos**.
-Feita com Python + FastAPI + SQLAlchemy (SQLite por enquanto).
+API REST que conecta **clientes** a **prestadores de serviço autônomos** (eletricistas, diaristas,
+pintores...), no estilo de apps como Uber e iFood. O prestador divulga seus serviços com preço e
+fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada etapa.
+
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
+![Testes](https://img.shields.io/badge/testes-55%20passando-brightgreen)
+
+> Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
+
+## Funcionalidades
+
+- **Cadastro** de clientes e prestadores, com senha protegida por hash (bcrypt)
+- **Login com JWT** e rotas protegidas por perfil (cliente / prestador)
+- **Serviços** com preço e forma de cobrança (por hora, dia, serviço ou m²)
+- **Portfólio**: upload de fotos de trabalhos já feitos, com validação de tipo e tamanho
+- **Busca** de serviços por categoria e cidade
+- **Pedidos** com ciclo de vida controlado por uma máquina de estados
+- **55 testes automatizados** (unidade e integração) com pytest
+
+## Tecnologias
+
+| | |
+|---|---|
+| Linguagem | Python 3.12 |
+| Framework web | FastAPI (documentação interativa automática via OpenAPI/Swagger) |
+| Banco de dados | SQLite + SQLAlchemy 2.0 (ORM) |
+| Validação | Pydantic |
+| Autenticação | JWT (PyJWT) + bcrypt |
+| Testes | pytest + TestClient |
+
+## Ciclo de vida do pedido
+
+As regras ficam em uma tabela de transições ([app/regras_pedido.py](app/regras_pedido.py)),
+que define para qual status cada pedido pode ir e **quem** pode fazer essa mudança.
+
+```mermaid
+stateDiagram-v2
+    [*] --> pendente: cliente faz o pedido
+    pendente --> aceito: prestador
+    pendente --> recusado: prestador
+    pendente --> cancelado: cliente
+    aceito --> em_andamento: prestador
+    aceito --> cancelado: cliente
+    em_andamento --> concluido: prestador
+    concluido --> [*]
+    recusado --> [*]
+    cancelado --> [*]
+```
+
+## Modelo de dados
+
+```mermaid
+erDiagram
+    USUARIO ||--o{ SERVICO : "oferece (prestador)"
+    CATEGORIA ||--o{ SERVICO : agrupa
+    SERVICO ||--o{ FOTO_TRABALHO : tem
+    USUARIO ||--o{ PEDIDO : "faz (cliente)"
+    USUARIO ||--o{ PEDIDO : "recebe (prestador)"
+    SERVICO ||--o{ PEDIDO : recebe
+```
+
+## Endpoints
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| POST | `/usuarios` | público | Cadastro de cliente ou prestador |
+| GET | `/usuarios/{id}` | público | Dados de um usuário |
+| POST | `/auth/login` | público | Troca e-mail e senha por um token JWT |
+| GET | `/auth/me` | logado | Dados de quem está logado |
+| GET | `/categorias` | público | Lista as categorias |
+| POST | `/categorias` | público* | Cria uma categoria |
+| GET | `/servicos` | público | Busca serviços (filtros: `categoria_id`, `cidade`) |
+| GET | `/servicos/{id}` | público | Detalhes de um serviço, com fotos |
+| POST | `/servicos` | prestador | Cadastra um serviço |
+| POST | `/servicos/{id}/fotos` | dono do serviço | Envia uma foto de trabalho feito |
+| POST | `/pedidos` | cliente | Faz um pedido |
+| GET | `/pedidos` | logado | Lista os pedidos feitos (cliente) ou recebidos (prestador) |
+| GET | `/pedidos/{id}` | participantes | Detalhes de um pedido |
+| PATCH | `/pedidos/{id}/status` | participantes | Aceitar, recusar, iniciar, concluir ou cancelar |
+
+\* Futuramente restrito a administradores.
 
 ## Como rodar
 
+Pré-requisito: Python 3.12+
+
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1        # no Linux/Mac: source .venv/bin/activate
 pip install -r requirements.txt
+python seed.py                      # opcional: cria usuários e dados de teste
 uvicorn app.main:app --reload --reload-dir app
 ```
 
-`--reload-dir app` faz a API reiniciar só quando mudar algo dentro da pasta `app/`
-(e não na `.venv` ou quando o OneDrive mexe em outros arquivos).
+Abra **http://127.0.0.1:8000/docs** para testar todos os endpoints pelo navegador.
+Para as rotas protegidas, clique em **Authorize** e entre com um usuário do `seed.py`.
 
-Depois abra http://127.0.0.1:8000/docs para testar os endpoints pelo navegador.
-
-## Testes automatizados
+## Testes
 
 ```powershell
 pip install -r requirements-dev.txt
-pytest
+pytest -v
 ```
 
-Cada teste usa um banco novo em memória, então o `servicos.db` nunca é alterado.
-Use `pytest -v` para ver o nome de cada teste e `pytest -x` para parar no primeiro erro.
+Cada teste roda com um banco novo em memória, isolado dos outros e do banco de desenvolvimento.
 
-## Estrutura
+## Estrutura do projeto
 
 ```
 app/
-  main.py         -> liga tudo e inicia a API
-  config.py       -> configurações (chave do JWT, validade do token)
-  database.py     -> conexão com o banco
-  models.py       -> tabelas do banco (Usuario, Categoria, Servico, FotoTrabalho)
-  schemas.py      -> formato do JSON que entra e sai (com validação)
-  security.py     -> hash de senhas e tokens JWT
-  dependencias.py -> descobre quem está logado a partir do token
-  regras_pedido.py-> máquina de estados do pedido (quem pode mudar para qual status)
-  routers/        -> endpoints separados por assunto
-tests/
-  conftest.py     -> preparação compartilhada (banco de teste, login, etc.)
-  test_*.py       -> os testes, um arquivo por assunto
-uploads/          -> fotos enviadas (não vai para o Git)
+  main.py           -> cria a aplicação e registra as rotas
+  config.py         -> configurações (chave do JWT, validade do token)
+  database.py       -> conexão com o banco
+  models.py         -> tabelas (Usuario, Categoria, Servico, FotoTrabalho, Pedido)
+  schemas.py        -> formato e validação dos dados de entrada e saída
+  security.py       -> hash de senhas e tokens JWT
+  dependencias.py   -> identifica o usuário logado a partir do token
+  regras_pedido.py  -> máquina de estados do pedido
+  routers/          -> endpoints separados por assunto
+tests/              -> testes de unidade e de integração
+seed.py             -> popula o banco com dados de teste
 ```
 
 ## Roadmap
 
-- [x] Cadastro de clientes e prestadores (senha com hash)
-- [x] Categorias de serviço
-- [x] Prestador cadastra serviços com preço e unidade (hora, dia, serviço, m²)
-- [x] Upload de fotos de trabalhos feitos
-- [x] Busca de serviços por categoria e cidade
-- [x] Login com JWT e rotas protegidas (prestador só mexe nos próprios serviços)
-- [x] Testes automatizados (pytest)
-- [x] Pedidos: cliente solicita, prestador aceita/recusa (máquina de estados)
-- [ ] Avaliações
-- [ ] Trocar SQLite por PostgreSQL + migrations (Alembic)
+- [x] Cadastro de clientes e prestadores
+- [x] Login com JWT e rotas protegidas
+- [x] Serviços com preço, categorias e fotos de portfólio
+- [x] Busca por categoria e cidade
+- [x] Pedidos com máquina de estados
+- [x] Testes automatizados
+- [ ] Avaliações (nota de 1 a 5 e média do prestador)
+- [ ] Perfil de administrador
+- [ ] PostgreSQL + migrations com Alembic
+- [ ] Busca por localização (prestadores próximos)
+- [ ] Deploy em nuvem
+- [ ] Front-end / app mobile
