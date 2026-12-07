@@ -90,7 +90,7 @@ def test_perfil_mostra_so_as_5_ultimas_avaliacoes(client, servico, cliente_logad
     assert perfil["ultimas_avaliacoes"][0]["comentario"] == "Avaliação 5"
 
 
-def test_perfil_de_prestador_novo_vem_zerado(client, prestador_logado):
+def test_perfil_de_prestador_novo_vem_zerado(client, prestador_logado, servico):
     prestador, _ = prestador_logado
 
     perfil = client.get(f"/prestadores/{prestador['id']}").json()
@@ -98,12 +98,24 @@ def test_perfil_de_prestador_novo_vem_zerado(client, prestador_logado):
     assert perfil["media_avaliacoes"] is None
     assert perfil["total_avaliacoes"] == 0
     assert perfil["servicos_concluidos"] == 0
-    assert perfil["servicos"] == []
+    assert len(perfil["servicos"]) == 1
     assert perfil["foto_perfil"] is None
 
 
+def test_vitrine_aparece_com_o_primeiro_servico(client, prestador_logado, servico, login):
+    prestador, headers = prestador_logado
+    assert client.get("/auth/me", headers=headers).json()["oferece_servicos"] is True
+    assert client.get(f"/prestadores/{prestador['id']}").status_code == 200
+
+
+def test_sem_servico_nao_tem_vitrine(client, prestador_logado):
+    prestador, headers = prestador_logado
+    assert client.get("/auth/me", headers=headers).json()["oferece_servicos"] is False
+    assert client.get(f"/prestadores/{prestador['id']}").status_code == 404
+
+
 # ---------- Foto de perfil ----------
-def test_prestador_envia_foto_de_perfil(client, prestador_logado, tmp_path):
+def test_prestador_envia_foto_de_perfil(client, prestador_logado, servico, tmp_path):
     prestador, headers = prestador_logado
 
     resposta = enviar_foto_perfil(client, headers)
@@ -126,7 +138,7 @@ def test_trocar_foto_de_perfil_apaga_a_antiga(client, prestador_logado, tmp_path
     assert not arquivo_no_disco(tmp_path, antiga).exists()  # não fica lixo no servidor
 
 
-def test_remover_foto_de_perfil(client, prestador_logado, tmp_path):
+def test_remover_foto_de_perfil(client, prestador_logado, servico, tmp_path):
     prestador, headers = prestador_logado
     caminho = enviar_foto_perfil(client, headers).json()["foto_perfil"]
 
@@ -276,8 +288,10 @@ def test_dono_ve_servico_desativado_e_reativa(client, prestador_logado, servico)
     assert len(client.get("/servicos").json()) == 1
 
 
-def test_meus_servicos_e_so_para_prestador(client, cliente_logado):
-    assert client.get("/me/servicos", headers=cliente_logado[1]).status_code == 403
+def test_meus_servicos_vazio_para_quem_so_contrata(client, cliente_logado):
+    resposta = client.get("/me/servicos", headers=cliente_logado[1])
+    assert resposta.status_code == 200
+    assert resposta.json() == []
 
 
 # ---------- Apagar foto de trabalho ----------

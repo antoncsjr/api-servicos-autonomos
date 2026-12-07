@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import arquivos, models, schemas
 from app.database import get_db
-from app.dependencias import get_prestador_atual, get_usuario_atual
+from app.dependencias import get_usuario_atual
 
 router = APIRouter(tags=["Perfil do prestador"])
 
@@ -21,13 +21,14 @@ QUANTIDADE_ULTIMAS_AVALIACOES = 5
 
 def buscar_prestador_publico(prestador_id: int, db: Session) -> models.Usuario:
     """
-    Prestador que pode aparecer publicamente. Clientes não têm perfil público,
-    e quem excluiu a conta (LGPD) some do app: os dois casos dão 404.
+    Prestador que pode aparecer publicamente: quem oferece pelo menos um serviço.
+    Quem só contrata não tem vitrine, e quem excluiu a conta (LGPD) some do app:
+    os dois casos dão 404.
     """
     usuario = db.get(models.Usuario, prestador_id)
     if (
         not usuario
-        or usuario.tipo != models.TipoUsuario.PRESTADOR
+        or not usuario.oferece_servicos
         or usuario.anonimizado_em is not None
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestador não encontrado")
@@ -131,7 +132,7 @@ def remover_foto_perfil(
 
 @router.get("/me/servicos", response_model=list[schemas.ServicoResposta])
 def meus_servicos(
-    prestador: models.Usuario = Depends(get_prestador_atual),
+    prestador: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     """Tela "Meus serviços" do prestador: mostra também os desativados, para ele poder reativar."""

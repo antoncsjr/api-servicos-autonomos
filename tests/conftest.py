@@ -72,10 +72,15 @@ def client(SessionTeste, tmp_path, monkeypatch):
 
 @pytest.fixture
 def criar_usuario(client):
-    """Fábrica de usuários: criar_usuario("prestador", email="x@y.com")"""
-    def _criar(tipo="prestador", email="joao@teste.com", **extras):
+    """
+    Fábrica de usuários: criar_usuario("prestador", email="x@y.com")
+    A conta é uma só para todos: o primeiro argumento é só um RÓTULO para quem
+    lê o teste entender a intenção (não vai para a API). Vira "prestador" de
+    verdade quem cadastra um serviço.
+    """
+    def _criar(_papel_no_teste="prestador", email="joao@teste.com", **extras):
         dados = {
-            "nome": "Usuário Teste", "email": email, "senha": SENHA_PADRAO, "tipo": tipo,
+            "nome": "Usuário Teste", "email": email, "senha": SENHA_PADRAO,
             **ACEITES_LGPD, **extras,
         }
         resposta = client.post("/usuarios", json=dados)

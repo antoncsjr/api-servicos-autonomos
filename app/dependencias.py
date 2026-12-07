@@ -5,6 +5,10 @@ No FastAPI, uma dependência é uma função que roda ANTES do endpoint.
 Basta colocar no endpoint:   usuario: Usuario = Depends(get_usuario_atual)
 e o FastAPI lê o token, valida e entrega o usuário pronto. Se o token estiver
 faltando ou for inválido, a requisição é barrada com 401 e o endpoint nem roda.
+
+Não existe mais "só cliente" ou "só prestador": a conta é uma só. Quem pode
+mexer em um pedido é decidido pelo PAPEL naquele pedido (app/regras_pedido.py),
+e em um serviço, por ser o DONO dele.
 """
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
@@ -38,22 +42,4 @@ def get_usuario_atual(
         raise erro_credenciais
     # Anota quem é, para o registro de acesso (app/registro_acesso.py)
     request.state.usuario_id = usuario.id
-    return usuario
-
-
-def get_prestador_atual(
-    usuario: models.Usuario = Depends(get_usuario_atual),
-) -> models.Usuario:
-    """Igual à de cima, mas só deixa passar quem é PRESTADOR."""
-    if usuario.tipo != models.TipoUsuario.PRESTADOR:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Apenas prestadores podem fazer isso")
-    return usuario
-
-
-def get_cliente_atual(
-    usuario: models.Usuario = Depends(get_usuario_atual),
-) -> models.Usuario:
-    """Só deixa passar quem é CLIENTE."""
-    if usuario.tipo != models.TipoUsuario.CLIENTE:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Apenas clientes podem fazer isso")
     return usuario

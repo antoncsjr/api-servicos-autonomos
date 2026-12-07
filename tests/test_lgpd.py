@@ -70,12 +70,13 @@ def test_nao_pode_trocar_para_email_de_outra_pessoa(client, cliente_logado, cria
     assert resposta.status_code == 409
 
 
-def test_nao_pode_mudar_o_tipo_de_conta(client, cliente_logado):
+def test_nao_da_para_se_dizer_prestador_sem_servico(client, cliente_logado):
+    # "oferece_servicos" é calculado pelo banco: mandar no PATCH não muda nada
     _, headers = cliente_logado
 
-    resposta = client.patch("/me", json={"tipo": "prestador"}, headers=headers)
+    resposta = client.patch("/me", json={"oferece_servicos": True, "tipo": "prestador"}, headers=headers)
 
-    assert resposta.json()["tipo"] == "cliente"  # campo ignorado
+    assert resposta.json()["oferece_servicos"] is False
 
 
 # ---------- Exportar (portabilidade) ----------
