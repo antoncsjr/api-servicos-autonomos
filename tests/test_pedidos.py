@@ -68,13 +68,21 @@ def test_data_no_passado_e_recusada(client, servico, cliente_logado):
 
 
 # ---------- Fluxo de status ----------
-def test_fluxo_completo_ate_concluido(client, pedido, prestador_logado):
-    _, headers = prestador_logado
+def test_fluxo_completo_ate_concluido(client, pedido, prestador_logado, cliente_logado):
+    _, headers_prestador = prestador_logado
+    _, headers_cliente = cliente_logado
 
-    for proximo in ["aceito", "em_andamento", "concluido"]:
-        resposta = mudar_status(client, pedido["id"], proximo, headers)
-        assert resposta.status_code == 200, resposta.text
-        assert resposta.json()["status"] == proximo
+    assert mudar_status(client, pedido["id"], "aceito", headers_prestador).json()["status"] == "aceito"
+    codigo = client.get(f"/pedidos/{pedido['id']}", headers=headers_cliente).json()["codigo_inicio"]
+    iniciado = client.post(f"/pedidos/{pedido['id']}/iniciar", json={"codigo": codigo}, headers=headers_prestador)
+    assert iniciado.json()["status"] == "em_andamento"
+    assert iniciado.json()["iniciado_em"]
+    terminado = mudar_status(client, pedido["id"], "aguardando_confirmacao", headers_prestador)
+    assert terminado.json()["status"] == "aguardando_confirmacao"
+    assert terminado.json()["prazo_confirmacao"]
+    concluido = mudar_status(client, pedido["id"], "concluido", headers_cliente)
+    assert concluido.json()["status"] == "concluido"
+    assert concluido.json()["concluido_automaticamente"] is False
 
 
 def test_prestador_recusa_pedido(client, pedido, prestador_logado):
@@ -109,12 +117,10 @@ def test_nao_pode_pular_etapas(client, pedido, prestador_logado):
     assert resposta.status_code == 409
 
 
-def test_pedido_concluido_nao_muda_mais(client, pedido, prestador_logado):
+def test_pedido_concluido_nao_muda_mais(client, pedido_concluido, prestador_logado):
     _, headers = prestador_logado
-    for proximo in ["aceito", "em_andamento", "concluido"]:
-        mudar_status(client, pedido["id"], proximo, headers)
 
-    resposta = mudar_status(client, pedido["id"], "cancelado", headers)
+    resposta = mudar_status(client, pedido_concluido["id"], "cancelado", headers)
 
     assert resposta.status_code == 409
 

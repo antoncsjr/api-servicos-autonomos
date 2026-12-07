@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app import arquivos, config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
+from app.routers.pedidos import para_resposta
 from app.security import agora_utc, gerar_hash_senha, verificar_senha
 
 router = APIRouter(tags=["Privacidade (LGPD)"])
@@ -28,6 +29,8 @@ STATUS_EM_ABERTO = [
     models.StatusPedido.PENDENTE,
     models.StatusPedido.ACEITO,
     models.StatusPedido.EM_ANDAMENTO,
+    models.StatusPedido.AGUARDANDO_CONFIRMACAO,
+    models.StatusPedido.EM_DISPUTA,
 ]
 
 
@@ -112,7 +115,8 @@ def exportar_meus_dados(
         perfil=usuario,
         consentimentos=usuario.consentimentos,
         servicos_oferecidos=usuario.servicos,
-        pedidos=pedidos,
+        # para_resposta: o código de início só vai para o cliente do pedido
+        pedidos=[para_resposta(p, usuario) for p in pedidos],
         avaliacoes_feitas=avaliacoes_feitas,
         avaliacoes_recebidas=avaliacoes_recebidas,
         mensagens_enviadas=db.scalars(
