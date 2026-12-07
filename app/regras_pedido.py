@@ -57,10 +57,14 @@ TRANSICOES: dict[StatusPedido, dict[StatusPedido, TipoUsuario]] = {
 }
 
 # Mudanças que precisam de algo a mais e por isso têm rota própria
-# (não dá para fazer só com PATCH /status):
+# (não dá para fazer só com PATCH /status). O texto é a mensagem de erro que
+# aparece NO APP, por isso fala com a pessoa e não com o programador; a rota
+# certa fica no comentário:
 ROTA_PROPRIA = {
-    StatusPedido.EM_ANDAMENTO: "POST /pedidos/{id}/iniciar (com o código do cliente)",
-    StatusPedido.EM_DISPUTA: "POST /pedidos/{id}/contestar (com o motivo)",
+    # POST /pedidos/{id}/iniciar
+    StatusPedido.EM_ANDAMENTO: "Para iniciar, digite o código de 4 números que aparece no app do cliente.",
+    # POST /pedidos/{id}/contestar
+    StatusPedido.EM_DISPUTA: "Para contestar, conte o que aconteceu (motivo obrigatório).",
 }
 
 

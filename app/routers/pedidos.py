@@ -157,7 +157,7 @@ def mudar_status(
     except SemPermissao as erro:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(erro))
     if novo in ROTA_PROPRIA:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Para isso, use {ROTA_PROPRIA[novo]}")
+        raise HTTPException(status.HTTP_409_CONFLICT, ROTA_PROPRIA[novo])
 
     agora = agora_utc()
     if novo == models.StatusPedido.ACEITO:
