@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import arquivos, models, schemas
 from app.database import get_db
-from app.dependencias import get_prestador_atual
+from app.dependencias import get_usuario_atual
 
 router = APIRouter(tags=["Serviços"])
 
@@ -21,7 +21,7 @@ router = APIRouter(tags=["Serviços"])
 @router.post("/servicos", response_model=schemas.ServicoResposta, status_code=status.HTTP_201_CREATED)
 def criar_servico(
     dados: schemas.ServicoCriar,
-    prestador: models.Usuario = Depends(get_prestador_atual),
+    prestador: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     if not db.get(models.Categoria, dados.categoria_id):
@@ -125,7 +125,7 @@ def buscar_servico_do_prestador(servico_id: int, prestador: models.Usuario, db: 
 def editar_servico(
     servico_id: int,
     dados: schemas.ServicoAtualizar,
-    prestador: models.Usuario = Depends(get_prestador_atual),
+    prestador: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     """
@@ -157,7 +157,7 @@ async def enviar_foto(
     servico_id: int,
     arquivo: UploadFile = File(..., description="Imagem JPG, PNG ou WEBP de até 5 MB"),
     legenda: str | None = Form(None),
-    prestador: models.Usuario = Depends(get_prestador_atual),
+    prestador: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     # Regra de "dono": só quem criou o serviço pode adicionar fotos nele
@@ -175,7 +175,7 @@ async def enviar_foto(
 def apagar_foto(
     servico_id: int,
     foto_id: int,
-    prestador: models.Usuario = Depends(get_prestador_atual),
+    prestador: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     """

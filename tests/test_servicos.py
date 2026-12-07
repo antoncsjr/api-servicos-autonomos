@@ -41,12 +41,14 @@ def test_criar_servico_sem_login_retorna_401(client, dados_servico):
     assert resposta.status_code == 401
 
 
-def test_cliente_nao_pode_criar_servico(client, criar_usuario, login, dados_servico):
+def test_quem_so_contratava_pode_oferecer_servico(client, criar_usuario, login, dados_servico):
     criar_usuario("cliente", email="ana@teste.com")
+    headers = login("ana@teste.com")
 
-    resposta = client.post("/servicos", json=dados_servico, headers=login("ana@teste.com"))
+    resposta = client.post("/servicos", json=dados_servico, headers=headers)
 
-    assert resposta.status_code == 403
+    assert resposta.status_code == 201
+    assert client.get("/auth/me", headers=headers).json()["oferece_servicos"] is True
 
 
 def test_categoria_inexistente_retorna_404(client, prestador_logado, dados_servico):

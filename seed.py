@@ -37,7 +37,7 @@ def buscar_ou_criar_usuario(db, email, **dados):
         usuario = models.Usuario(email=email, senha_hash=gerar_hash_senha(SENHA_TESTE), **dados)
         db.add(usuario)
         db.flush()  # manda para o banco agora, para o usuário ganhar um id
-        print(f"  criado:    {email} ({dados['tipo'].value})")
+        print(f"  criado:    {email}")
 
     # LGPD: todo usuário precisa ter o aceite registrado (inclusive os de teste)
     if not usuario.consentimentos:
@@ -53,11 +53,11 @@ def main():
     with SessionLocal() as db:
         print("Usuários:")
         joao = buscar_ou_criar_usuario(
-            db, "joao@teste.com", nome="João Silva", tipo=models.TipoUsuario.PRESTADOR,
+            db, "joao@teste.com", nome="João Silva",  # oferece serviços (o seed cria os dele abaixo)
             telefone="81999999999", cidade="Recife", bio="Eletricista há 10 anos",
         )
         buscar_ou_criar_usuario(
-            db, "ana@teste.com", nome="Ana Souza", tipo=models.TipoUsuario.CLIENTE,
+            db, "ana@teste.com", nome="Ana Souza",  # por enquanto só contrata
             telefone="81988888888", cidade="Recife",
         )
 

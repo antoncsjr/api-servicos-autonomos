@@ -22,9 +22,11 @@ from sqlalchemy.orm import Session
 
 from app import config, models, schemas
 from app.database import get_db
-from app.dependencias import get_cliente_atual, get_prestador_atual, get_usuario_atual
+from app.dependencias import get_usuario_atual
 from app.pagamentos import calcular_valores, esta_pago, sincronizar_pagamentos
-from app.regras_pedido import ROTA_PROPRIA, SemPermissao, TransicaoInvalida, validar_transicao
+from app.regras_pedido import (
+    CLIENTE, PRESTADOR, ROTA_PROPRIA, Papel, SemPermissao, TransicaoInvalida, papel_no_pedido, validar_transicao,
+)
 from app.routers.servicos import buscar_servico_disponivel
 from app.security import agora_utc
 
@@ -89,13 +91,27 @@ def buscar_pedido_do_usuario(pedido_id: int, usuario: models.Usuario, db: Sessio
     return pedido
 
 
+def papel(pedido: models.Pedido, usuario: models.Usuario) -> Papel:
+    """Cliente ou prestador NESTE pedido (quem não participa nem chega aqui: deu 404 antes)."""
+    return papel_no_pedido(usuario.id, pedido.cliente_id, pedido.prestador_id)
+
+
+def exigir_papel(pedido: models.Pedido, usuario: models.Usuario, esperado: Papel) -> None:
+    if papel(pedido, usuario) != esperado:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"Apenas o {esperado.value} deste pedido pode fazer isso")
+
+
 @router.post("", response_model=schemas.PedidoResposta, status_code=status.HTTP_201_CREATED)
 def criar_pedido(
     dados: schemas.PedidoCriar,
-    cliente: models.Usuario = Depends(get_cliente_atual),
+    cliente: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
+    """Qualquer pessoa pode contratar. Quem pede vira o CLIENTE deste pedido."""
     servico = buscar_servico_disponivel(dados.servico_id, db)
+    # Com conta única, a pessoa poderia pedir o próprio serviço (e se dar avaliações 5 estrelas!)
+    if servico.prestador_id == cliente.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Você não pode contratar o seu próprio serviço")
     # A taxa é calculada AGORA e fica gravada: o prestador vê exatamente
     # quanto vai receber antes de aceitar
     percentual, taxa, valor_prestador = calcular_valores(servico.preco)
@@ -123,7 +139,8 @@ def listar_meus_pedidos(
     db: Session = Depends(get_db),
 ):
     """
-    Cliente: vê os pedidos que FEZ. Prestador: vê os pedidos que RECEBEU.
+    Todos os pedidos da pessoa: os que ela FEZ e os que ela RECEBEU (o app
+    separa em "Contratei" e "Recebi" olhando quem é o cliente de cada um).
     Filtro opcional por status: /pedidos?status_pedido=pendente
     """
     concluir_prazos_vencidos(db)
@@ -161,7 +178,7 @@ def mudar_status(
 
     # Traduzimos as exceções da regra de negócio para respostas HTTP
     try:
-        validar_transicao(pedido.status, novo, usuario.tipo)
+        validar_transicao(pedido.status, novo, papel(pedido, usuario))
     except TransicaoInvalida as erro:
         raise HTTPException(status.HTTP_409_CONFLICT, str(erro))
     except SemPermissao as erro:
@@ -190,7 +207,7 @@ def mudar_status(
 def iniciar_com_codigo(
     pedido_id: int,
     dados: schemas.PedidoIniciar,
-    prestador: models.Usuario = Depends(get_prestador_atual),
+    prestador: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     """
@@ -198,6 +215,7 @@ def iniciar_com_codigo(
     Código certo = prova de que ele esteve lá, com data e hora registradas.
     """
     pedido = buscar_pedido_do_usuario(pedido_id, prestador, db)
+    exigir_papel(pedido, prestador, PRESTADOR)
     if pedido.status != models.StatusPedido.ACEITO:
         raise HTTPException(status.HTTP_409_CONFLICT, "Só dá para iniciar um pedido aceito")
     if not esta_pago(pedido):
@@ -235,7 +253,7 @@ def iniciar_com_codigo(
 def contestar(
     pedido_id: int,
     dados: schemas.PedidoContestar,
-    cliente: models.Usuario = Depends(get_cliente_atual),
+    cliente: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     """
@@ -244,6 +262,7 @@ def contestar(
     equipe analisa: horário do código, horário do "terminei", motivo e conversa.
     """
     pedido = buscar_pedido_do_usuario(pedido_id, cliente, db)
+    exigir_papel(pedido, cliente, CLIENTE)
     if pedido.status != models.StatusPedido.AGUARDANDO_CONFIRMACAO:
         raise HTTPException(
             status.HTTP_409_CONFLICT,

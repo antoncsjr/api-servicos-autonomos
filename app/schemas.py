@@ -12,7 +12,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models import (
-    PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, TipoUsuario, UnidadePreco,
+    PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
 )
 
 
@@ -46,7 +46,8 @@ class UsuarioCriar(BaseModel):
     senha: str = Field(min_length=8, description="Mínimo de 8 caracteres")
     telefone: str | None = None
     cidade: str | None = None
-    tipo: TipoUsuario
+    # Não existe mais "tipo" (cliente/prestador): a conta é uma só. Se um app
+    # antigo ainda mandar "tipo", o Pydantic simplesmente ignora o campo.
     bio: str | None = None
     # LGPD: o app mostra os termos e a política de privacidade, e a pessoa marca
     # as caixinhas. Sem os dois "true", o cadastro é recusado (422).
@@ -89,11 +90,13 @@ class UsuarioResposta(BaseModel):
     email: str
     telefone: str | None
     cidade: str | None
-    tipo: TipoUsuario
     bio: str | None
     foto_perfil: str | None
     criado_em: datetime
-    # Calculados pelo banco (veja column_property em models.py). Para clientes, ficam vazios.
+    # True quando a pessoa tem pelo menos um serviço cadastrado: o app mostra
+    # "Meus serviços" e a aba "Recebi" nos pedidos
+    oferece_servicos: bool
+    # Calculados pelo banco (veja column_property em models.py). Sem avaliações, ficam vazios.
     media_avaliacoes: float | None
     total_avaliacoes: int
     # Repare: NÃO existe campo de senha aqui. Ela nunca sai da API.
