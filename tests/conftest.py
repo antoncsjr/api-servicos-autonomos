@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import arquivos
+from app import arquivos, models
 from app.database import Base, get_db
 from app.main import app
 
@@ -95,9 +95,13 @@ def login(client):
 
 
 @pytest.fixture
-def categoria(client):
-    resposta = client.post("/categorias", json={"nome": "Elétrica"})
-    return resposta.json()
+def categoria(client, db):
+    # Criada direto no banco: a rota POST /categorias exige prestador logado,
+    # e vários testes precisam de uma categoria sem ter prestador nenhum.
+    nova = models.Categoria(nome="Elétrica")
+    db.add(nova)
+    db.commit()
+    return {"id": nova.id, "nome": nova.nome}
 
 
 @pytest.fixture

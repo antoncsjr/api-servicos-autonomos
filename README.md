@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-150%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-157%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -121,7 +121,7 @@ erDiagram
 | POST | `/me/excluir-conta` | logado | Exclui a conta (anonimiza), confirmando a senha |
 | GET | `/auth/me` | logado | Dados de quem está logado |
 | GET | `/categorias` | público | Lista as categorias |
-| POST | `/categorias` | público* | Cria uma categoria |
+| POST | `/categorias` | prestador | Cria uma categoria (se já existir uma parecida, ignorando acentos e maiúsculas, devolve a existente) |
 | GET | `/servicos` | público | Busca serviços (filtros: `categoria_id`, `cidade`; `ordenar=melhor_avaliados`) |
 | GET | `/servicos/{id}` | público | Detalhes de um serviço, com fotos |
 | POST | `/servicos` | prestador | Cadastra um serviço |
@@ -135,7 +135,6 @@ erDiagram
 | POST | `/pedidos/{id}/avaliacao` | cliente do pedido | Avalia um pedido concluído (nota, comentário e pontos fortes) |
 | GET | `/prestadores/{id}/avaliacoes` | público | Média, pontos fortes mais citados e lista de avaliações |
 
-\* Futuramente restrito a administradores.
 
 ## Como rodar
 

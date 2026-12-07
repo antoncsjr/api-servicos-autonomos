@@ -22,6 +22,12 @@ from app.security import gerar_hash_senha
 
 SENHA_TESTE = "senha12345"
 
+CATEGORIAS_INICIAIS = [
+    "Elétrica", "Hidráulica", "Pintura", "Pedreiro", "Limpeza", "Diarista",
+    "Jardinagem", "Montagem de móveis", "Marcenaria", "Ar-condicionado",
+    "Chaveiro", "Dedetização", "Reparos gerais", "Mudança e frete",
+]
+
 
 def buscar_ou_criar_usuario(db, email, **dados):
     usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
@@ -55,15 +61,17 @@ def main():
             telefone="81988888888", cidade="Recife",
         )
 
-        print("Categoria:")
+        # As mais comuns já vêm prontas, para o app não começar vazio.
+        # Outras, o próprio prestador cria quando cadastra um serviço.
+        print("Categorias:")
+        criadas = []
+        for nome in CATEGORIAS_INICIAIS:
+            if not db.scalar(select(models.Categoria).where(models.Categoria.nome == nome)):
+                db.add(models.Categoria(nome=nome))
+                criadas.append(nome)
+        db.flush()
+        print(f"  criadas: {', '.join(criadas)}" if criadas else "  todas já existiam")
         eletrica = db.scalar(select(models.Categoria).where(models.Categoria.nome == "Elétrica"))
-        if not eletrica:
-            eletrica = models.Categoria(nome="Elétrica")
-            db.add(eletrica)
-            db.flush()
-            print("  criada:    Elétrica")
-        else:
-            print("  já existe: Elétrica")
 
         print("Serviço:")
         servico = db.scalar(select(models.Servico).where(models.Servico.prestador_id == joao.id))
