@@ -146,10 +146,17 @@ def test_foto_de_perfil_aparece_no_cartao_da_busca(client, prestador_logado, ser
     assert resultado[0]["prestador"]["foto_perfil"] == caminho
 
 
-def test_cliente_nao_envia_foto_de_perfil(client, cliente_logado):
+def test_cliente_tambem_tem_foto_de_perfil(client, cliente_logado, tmp_path):
+    # O cliente também tem perfil próprio no app, com foto
     _, headers = cliente_logado
 
-    assert enviar_foto_perfil(client, headers).status_code == 403
+    resposta = enviar_foto_perfil(client, headers)
+
+    assert resposta.status_code == 200
+    caminho = resposta.json()["foto_perfil"]
+    assert arquivo_no_disco(tmp_path, caminho).exists()
+    assert client.get("/auth/me", headers=headers).json()["foto_perfil"] == caminho
+    assert client.delete("/me/foto-perfil", headers=headers).status_code == 204
 
 
 def test_foto_de_perfil_precisa_ser_imagem(client, prestador_logado):
