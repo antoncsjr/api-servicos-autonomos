@@ -54,11 +54,11 @@ def main():
         print("Usuários:")
         joao = buscar_ou_criar_usuario(
             db, "joao@teste.com", nome="João Silva",  # oferece serviços (o seed cria os dele abaixo)
-            telefone="81999999999", cidade="Recife", bio="Eletricista há 10 anos",
+            telefone="81999999999", cidade="Recife", uf="PE", bio="Eletricista há 10 anos",
         )
         buscar_ou_criar_usuario(
             db, "ana@teste.com", nome="Ana Souza",  # por enquanto só contrata
-            telefone="81988888888", cidade="Recife",
+            telefone="81988888888", cidade="Recife", uf="PE",
         )
 
         # As mais comuns já vêm prontas, para o app não começar vazio.

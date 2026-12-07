@@ -2,7 +2,7 @@
 import pytest
 
 from app import config
-from tests.conftest import AMANHA, mudar_status
+from tests.conftest import AMANHA, LOCAL_E_CONTATO, mudar_status
 from tests.test_servicos import PNG_1PX
 
 
@@ -14,7 +14,7 @@ def excluir_conta(client, headers, senha="senha12345"):
 @pytest.mark.parametrize("campo", ["aceite_termos_e_privacidade", "declara_maior_de_18"])
 def test_cadastro_sem_aceite_e_recusado(client, campo):
     dados = {
-        "nome": "Ana", "email": "ana@teste.com", "senha": "senha12345", "tipo": "cliente",
+        "nome": "Ana", "email": "ana@teste.com", "senha": "senha12345", **LOCAL_E_CONTATO,
         "aceite_termos_e_privacidade": True, "declara_maior_de_18": True,
     }
     dados[campo] = False
@@ -24,7 +24,7 @@ def test_cadastro_sem_aceite_e_recusado(client, campo):
 
 def test_cadastro_sem_os_campos_de_aceite_e_recusado(client):
     resposta = client.post("/usuarios", json={
-        "nome": "Ana", "email": "ana@teste.com", "senha": "senha12345", "tipo": "cliente",
+        "nome": "Ana", "email": "ana@teste.com", "senha": "senha12345", **LOCAL_E_CONTATO,
     })
 
     assert resposta.status_code == 422

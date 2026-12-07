@@ -27,7 +27,7 @@ app = FastAPI(
         "API do app **Home In Work**: conecta clientes a prestadores de serviço autônomos.\n\n"
         "Construída seguindo a LGPD (Lei nº 13.709/2018). Veja `GET /privacidade`."
     ),
-    version="0.11.0",
+    version="0.12.0",
 )
 
 app.include_router(auth.router)

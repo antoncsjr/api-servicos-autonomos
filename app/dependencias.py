@@ -43,3 +43,15 @@ def get_usuario_atual(
     # Anota quem é, para o registro de acesso (app/registro_acesso.py)
     request.state.usuario_id = usuario.id
     return usuario
+
+
+def exigir_cadastro_completo(usuario: models.Usuario, para_que: str) -> None:
+    """
+    Contas antigas podem estar sem cidade, estado ou telefone. Para contratar
+    ou anunciar, eles são obrigatórios. 409 = "faça isto antes".
+    """
+    if not usuario.cadastro_completo:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Complete seu cadastro (cidade, estado e telefone) antes de {para_que}.",
+        )

@@ -6,8 +6,10 @@ Por que separar dos models?
 - O schema é o que o CLIENTE da API vê/envia (recebe "senha", mas nunca devolve).
 O Pydantic também valida tudo sozinho: e-mail inválido, preço negativo etc.
 """
+import re
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -49,12 +51,44 @@ def normalizar_email(email: str) -> str:
     return email.strip().lower()
 
 
+# As 27 unidades da federação. Literal = a API só aceita exatamente um destes textos.
+UF = Literal[
+    "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
+    "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+]
+
+
+def normalizar_telefone(valor: str) -> str:
+    """
+    Guarda só os números, com DDD: "(81) 99999-9999" -> "81999999999".
+    Aceita também com o +55 do Brasil na frente. Fixo tem 10 números; celular, 11.
+    """
+    numeros = re.sub(r"\D", "", valor)
+    if len(numeros) in (12, 13) and numeros.startswith("55"):
+        numeros = numeros[2:]  # tira o código do país
+    if len(numeros) not in (10, 11) or numeros[0] == "0":
+        raise ValueError("Telefone inválido. Use o DDD + número, ex.: (81) 99999-9999")
+    return numeros
+
+
+def normalizar_cidade(valor: str) -> str:
+    """"  recife  " -> "recife" (espaços sobrando fora). Mínimo de 2 letras."""
+    valor = " ".join(valor.split())
+    if len(valor) < 2:
+        raise ValueError("Escreva o nome da sua cidade")
+    return valor
+
+
 class UsuarioCriar(BaseModel):
     nome: str = Field(min_length=2, max_length=120)
     email: EmailStr
     senha: str = Field(min_length=8, description="Mínimo de 8 caracteres")
-    telefone: str | None = None
-    cidade: str | None = None
+    # Obrigatórios: quem oferece serviços é encontrado pela cidade, e quem
+    # contrata mostra ao prestador de onde vem o pedido. O ENDEREÇO completo
+    # não é pedido aqui: só no pedido, e só o prestador daquele pedido vê.
+    telefone: str = Field(description="Com DDD. Ex.: (81) 99999-9999")
+    cidade: str = Field(max_length=100)
+    uf: UF = Field(description="Sigla do estado. Ex.: PE")
     # Não existe mais "tipo" (cliente/prestador): a conta é uma só. Se um app
     # antigo ainda mandar "tipo", o Pydantic simplesmente ignora o campo.
     bio: str | None = None
@@ -79,6 +113,16 @@ class UsuarioCriar(BaseModel):
             raise ValueError("Escreva seu nome (pelo menos 2 letras)")
         return valor
 
+    @field_validator("telefone")
+    @classmethod
+    def telefone_valido(cls, valor: str) -> str:
+        return normalizar_telefone(valor)
+
+    @field_validator("cidade")
+    @classmethod
+    def cidade_valida(cls, valor: str) -> str:
+        return normalizar_cidade(valor)
+
     @field_validator("aceite_termos_e_privacidade", "declara_maior_de_18")
     @classmethod
     def precisa_ser_verdadeiro(cls, valor: bool, info) -> bool:
@@ -95,17 +139,42 @@ class UsuarioAtualizar(BaseModel):
     """
     LGPD art. 18, III: direito de CORRIGIR dados.
     Todos os campos são opcionais: só muda o que for enviado.
+    Mas telefone, cidade e estado, se enviados, não podem ser APAGADOS (null):
+    são obrigatórios. Dá para trocar, não para deixar sem.
     """
     nome: str | None = Field(None, min_length=2, max_length=120)
     email: EmailStr | None = None
     telefone: str | None = None
-    cidade: str | None = None
+    cidade: str | None = Field(None, max_length=100)
+    uf: UF | None = None
     bio: str | None = None
 
     @field_validator("email")
     @classmethod
     def email_minusculo(cls, valor: str | None) -> str | None:
         return normalizar_email(valor) if valor else valor
+
+    # Estes validadores só rodam quando o campo VEIO na requisição
+    @field_validator("telefone")
+    @classmethod
+    def telefone_valido(cls, valor: str | None) -> str:
+        if valor is None:
+            raise ValueError("O telefone é obrigatório")
+        return normalizar_telefone(valor)
+
+    @field_validator("cidade")
+    @classmethod
+    def cidade_valida(cls, valor: str | None) -> str:
+        if valor is None:
+            raise ValueError("A cidade é obrigatória")
+        return normalizar_cidade(valor)
+
+    @field_validator("uf")
+    @classmethod
+    def uf_obrigatoria(cls, valor: str | None) -> str:
+        if valor is None:
+            raise ValueError("O estado é obrigatório")
+        return valor
 
 
 class UsuarioResposta(BaseModel):
@@ -118,9 +187,12 @@ class UsuarioResposta(BaseModel):
     email: str
     telefone: str | None
     cidade: str | None
+    uf: str | None
     bio: str | None
     foto_perfil: str | None
     criado_em: datetime
+    # False em contas antigas sem cidade/estado/telefone: o app pede para completar
+    cadastro_completo: bool
     # True quando a pessoa tem pelo menos um serviço cadastrado: o app mostra
     # "Meus serviços" e a aba "Recebi" nos pedidos
     oferece_servicos: bool
@@ -197,6 +269,7 @@ class PrestadorResumo(BaseModel):
     id: int
     nome: str
     cidade: str | None
+    uf: str | None
     foto_perfil: str | None
     media_avaliacoes: float | None
     total_avaliacoes: int
@@ -252,10 +325,13 @@ class PedidoMudarStatus(BaseModel):
 
 
 class UsuarioResumo(BaseModel):
+    """A outra pessoa do pedido. Cidade e estado: o prestador sabe de ONDE vem o pedido."""
     model_config = ConfigDict(from_attributes=True)
     id: int
     nome: str
     telefone: str | None
+    cidade: str | None = None
+    uf: str | None = None
 
 
 class ServicoResumo(BaseModel):
@@ -392,6 +468,7 @@ class PerfilPrestador(BaseModel):
     id: int
     nome: str
     cidade: str | None
+    uf: str | None
     bio: str | None
     foto_perfil: str | None
     criado_em: datetime  # o app mostra "No Home In Work desde dez/2026"
