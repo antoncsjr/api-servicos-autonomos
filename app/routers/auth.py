@@ -71,7 +71,9 @@ def login(
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == form.username))
+    # Mesmo jeito do cadastro: "Ana@Teste.com" encontra a conta "ana@teste.com"
+    email = schemas.normalizar_email(form.username)
+    usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
 
     # Mesma mensagem para "e-mail não existe" e "senha errada": assim um invasor
     # não consegue descobrir quais e-mails estão cadastrados.
