@@ -44,7 +44,10 @@ def informacoes_de_privacidade():
             "nome": "Identificar você no app e nas avaliações.",
             "email": "Login e comunicação sobre sua conta.",
             "telefone": "Contato entre cliente e prestador, só quando existe um pedido entre eles.",
-            "cidade": "Encontrar prestadores na sua região.",
+            "cidade_e_estado": (
+                "Mostrar trabalhos e profissionais da sua região. Quem oferece serviços é encontrado por eles; "
+                "quem contrata mostra ao profissional de onde vem o pedido. O endereço completo só é pedido em cada pedido."
+            ),
             "endereco_do_pedido": "Indicar ao prestador onde o serviço será feito. Visível só para ele.",
             "fotos_de_trabalhos": "Portfólio público do prestador.",
             "foto_de_perfil": "Opcional. Mostrar o rosto do prestador no perfil público, para gerar confiança.",
@@ -168,6 +171,7 @@ def excluir_minha_conta(
     usuario.senha_hash = gerar_hash_senha(secrets.token_urlsafe(32))  # ninguém mais consegue entrar
     usuario.telefone = None
     usuario.cidade = None
+    usuario.uf = None
     usuario.bio = None
     usuario.anonimizado_em = agora_utc()
 

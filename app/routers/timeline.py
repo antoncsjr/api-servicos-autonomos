@@ -22,6 +22,7 @@ router = APIRouter(tags=["Timeline"])
 @router.get("/timeline", response_model=list[schemas.ItemTimeline])
 def timeline(
     cidade: str | None = Query(None, description="Só trabalhos de prestadores desta cidade"),
+    uf: str | None = Query(None, min_length=2, max_length=2, description="E deste estado. Ex.: PE"),
     limite: int = Query(20, ge=1, le=50, description="Quantos itens por página"),
     pagina: int = Query(1, ge=1, description="Página 1 = os mais recentes"),
     db: Session = Depends(get_db),
@@ -56,6 +57,8 @@ def timeline(
     )
     if cidade and cidade.strip():
         consulta = consulta.where(models.Usuario.cidade.ilike(cidade.strip()))
+    if uf:
+        consulta = consulta.where(models.Usuario.uf == uf.upper())
 
     return [
         schemas.ItemTimeline(

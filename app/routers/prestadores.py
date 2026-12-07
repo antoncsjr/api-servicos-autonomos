@@ -83,6 +83,7 @@ def perfil_do_prestador(prestador_id: int, db: Session = Depends(get_db)):
         id=prestador.id,
         nome=prestador.nome,
         cidade=prestador.cidade,
+        uf=prestador.uf,
         bio=prestador.bio,
         foto_perfil=prestador.foto_perfil,
         criado_em=prestador.criado_em,

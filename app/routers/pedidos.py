@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app import config, models, schemas
 from app.database import get_db
-from app.dependencias import get_usuario_atual
+from app.dependencias import exigir_cadastro_completo, get_usuario_atual
 from app.pagamentos import calcular_valores, esta_pago, sincronizar_pagamentos
 from app.regras_pedido import (
     CLIENTE, PRESTADOR, ROTA_PROPRIA, Papel, SemPermissao, TransicaoInvalida, papel_no_pedido, validar_transicao,
@@ -108,6 +108,8 @@ def criar_pedido(
     db: Session = Depends(get_db),
 ):
     """Qualquer pessoa pode contratar. Quem pede vira o CLIENTE deste pedido."""
+    # O prestador precisa saber de que cidade/estado vem o pedido para decidir se aceita
+    exigir_cadastro_completo(cliente, "fazer um pedido")
     servico = buscar_servico_disponivel(dados.servico_id, db)
     # Com conta única, a pessoa poderia pedir o próprio serviço (e se dar avaliações 5 estrelas!)
     if servico.prestador_id == cliente.id:

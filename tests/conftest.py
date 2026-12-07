@@ -24,6 +24,8 @@ from app.main import app
 SENHA_PADRAO = "senha12345"
 # Todo cadastro precisa dos dois aceites (LGPD)
 ACEITES_LGPD = {"aceite_termos_e_privacidade": True, "declara_maior_de_18": True}
+# E de cidade, estado e telefone (obrigatórios)
+LOCAL_E_CONTATO = {"cidade": "Recife", "uf": "PE", "telefone": "81999990000"}
 
 
 @pytest.fixture
@@ -81,7 +83,7 @@ def criar_usuario(client):
     def _criar(_papel_no_teste="prestador", email="joao@teste.com", **extras):
         dados = {
             "nome": "Usuário Teste", "email": email, "senha": SENHA_PADRAO,
-            **ACEITES_LGPD, **extras,
+            **LOCAL_E_CONTATO, **ACEITES_LGPD, **extras,
         }
         resposta = client.post("/usuarios", json=dados)
         assert resposta.status_code == 201, resposta.text
