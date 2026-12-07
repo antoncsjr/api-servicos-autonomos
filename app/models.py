@@ -9,6 +9,7 @@ Relacionamentos:
     Servico             1 ── N Pedido      (um serviço recebe vários pedidos)
     Pedido              1 ── 1 Avaliacao   (cada pedido concluído pode ter UMA avaliação)
     Avaliacao           1 ── N AvaliacaoPontoForte (pontos fortes marcados pelo cliente)
+    Pedido              1 ── N Mensagem    (o chat entre cliente e prestador do pedido)
 """
 import enum
 from datetime import datetime
@@ -282,6 +283,32 @@ class AvaliacaoPontoForte(Base):
     ponto_forte: Mapped[PontoForte] = mapped_column(Enum(PontoForte))
 
     avaliacao: Mapped[Avaliacao] = relationship(back_populates="pontos_fortes_registros")
+
+
+class Mensagem(Base):
+    """
+    Uma mensagem do chat de um pedido. A conversa fica PRESA ao pedido: só o
+    cliente e o prestador daquele pedido leem e escrevem nela.
+
+    Por que dentro do app e não no WhatsApp? O combinado fica registrado junto
+    do pedido (se der problema, dá para ver o que foi acertado) e ninguém
+    precisa expor o número de telefone antes de fechar negócio.
+    """
+    __tablename__ = "mensagens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    texto: Mapped[str] = mapped_column(Text)
+    enviada_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # Vazio = a outra pessoa ainda não viu. Preenchido quando ela abre a conversa.
+    lida_em: Mapped[datetime | None] = mapped_column(DateTime)
+
+    # index=True: o app busca "as mensagens do pedido X" o tempo todo; o índice
+    # é como o índice de um livro, acha sem ler a tabela inteira
+    pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), index=True)
+    autor_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+
+    pedido: Mapped[Pedido] = relationship()
+    autor: Mapped[Usuario] = relationship()
 
 
 # ---------------------------------------------------------------------------
