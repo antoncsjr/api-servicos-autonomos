@@ -1,11 +1,23 @@
 """
-Segurança de senhas.
+Segurança: senhas e tokens.
 
+SENHAS
 Hash é uma "impressão digital" da senha que não dá pra desfazer.
 No login, a gente calcula o hash da senha digitada e compara com o salvo.
 Assim, mesmo que alguém roube o banco, não descobre as senhas.
+
+TOKENS JWT
+Depois do login, o usuário recebe um token (um "crachá digital") assinado
+com a SECRET_KEY. Dentro dele vai o id do usuário e a data de validade.
+Ninguém consegue alterar o token sem a chave: se alterar, a assinatura não bate.
+Cole um token em https://jwt.io para ver o que tem dentro (não é segredo, só é assinado!).
 """
+from datetime import datetime, timedelta, timezone
+
 import bcrypt
+import jwt
+
+from app.config import ALGORITMO_JWT, MINUTOS_EXPIRACAO_TOKEN, SECRET_KEY
 
 
 def gerar_hash_senha(senha: str) -> str:
@@ -14,3 +26,19 @@ def gerar_hash_senha(senha: str) -> str:
 
 def verificar_senha(senha: str, senha_hash: str) -> bool:
     return bcrypt.checkpw(senha.encode(), senha_hash.encode())
+
+
+def criar_token_acesso(usuario_id: int) -> str:
+    expira_em = datetime.now(timezone.utc) + timedelta(minutes=MINUTOS_EXPIRACAO_TOKEN)
+    # "sub" (subject) = de quem é o token; "exp" = quando ele expira
+    dados = {"sub": str(usuario_id), "exp": expira_em}
+    return jwt.encode(dados, SECRET_KEY, algorithm=ALGORITMO_JWT)
+
+
+def ler_token_acesso(token: str) -> int | None:
+    """Devolve o id do usuário dono do token, ou None se o token for inválido/expirado."""
+    try:
+        dados = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITMO_JWT])
+        return int(dados["sub"])
+    except (jwt.InvalidTokenError, KeyError, ValueError):
+        return None
