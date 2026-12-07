@@ -10,12 +10,15 @@ agora são as migrations do Alembic (pasta migrations/).
 """
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from app.registro_acesso import registrar_acesso
 from app.routers import auth, avaliacoes, categorias, pedidos, privacidade, servicos, usuarios
 
 app = FastAPI(
+    # Dependência GLOBAL: roda em todas as rotas (Marco Civil, art. 15)
+    dependencies=[Depends(registrar_acesso)],
     title="Home In Work",
     description=(
         "API do app **Home In Work**: conecta clientes a prestadores de serviço autônomos.\n\n"

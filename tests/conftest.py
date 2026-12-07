@@ -27,17 +27,29 @@ ACEITES_LGPD = {"aceite_termos_e_privacidade": True, "declara_maior_de_18": True
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    # Banco SQLite em memória (":memory:"). StaticPool faz todas as conexões
-    # enxergarem o mesmo banco, senão cada conexão teria um banco vazio diferente.
+def SessionTeste():
+    """Fábrica de sessões para um banco SQLite NOVO, em memória (":memory:")."""
+    # StaticPool faz todas as conexões enxergarem o mesmo banco, senão cada
+    # conexão teria um banco vazio diferente.
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
     Base.metadata.create_all(bind=engine)
-    SessionTeste = sessionmaker(bind=engine, autoflush=False)
+    yield sessionmaker(bind=engine, autoflush=False)
+    Base.metadata.drop_all(bind=engine)
 
+
+@pytest.fixture
+def db(SessionTeste):
+    """Acesso direto ao banco de teste, para conferir coisas que a API não mostra."""
+    with SessionTeste() as sessao:
+        yield sessao
+
+
+@pytest.fixture
+def client(SessionTeste, tmp_path, monkeypatch):
     def get_db_teste():
         db = SessionTeste()
         try:
@@ -56,7 +68,6 @@ def client(tmp_path, monkeypatch):
 
     # Limpeza depois do teste
     app.dependency_overrides.clear()
-    Base.metadata.drop_all(bind=engine)
 
 
 @pytest.fixture
