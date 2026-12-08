@@ -62,7 +62,7 @@ EMAIL_MODO = os.getenv("EMAIL_MODO", "terminal")
 # Versão atual dos Termos de Uso e da Política de Privacidade.
 # Mudou o texto dos documentos? Mude a versão: o aceite de cada pessoa fica
 # registrado com a versão que ela leu.
-VERSAO_TERMOS = "2026-12-07"
+VERSAO_TERMOS = "2026-12-14"  # repasse para a conta de recebimento no lugar da carteira
 # ---------- Marco Civil da Internet ----------
 # Art. 15: registros de acesso guardados por (no mínimo) 6 meses.
 # Por que 186 dias? Os 6 meses mais longos do calendário têm 184 dias (ex.: 1º/jul a 1º/jan).
@@ -127,10 +127,6 @@ ASAAS_URL = "https://api.asaas.com/v3" if ASAAS_AMBIENTE == "producao" else "htt
 ASAAS_WEBHOOK_TOKEN = os.getenv("ASAAS_WEBHOOK_TOKEN", "")
 # Quantos dias o cliente tem para pagar a cobrança
 ASAAS_DIAS_PARA_PAGAR = int(os.getenv("ASAAS_DIAS_PARA_PAGAR", "3"))
-# ---------- Carteira (saque por Pix) ----------
-# O menor saque: cada transferência tem custo no intermediador, e saques de
-# centavos não compensam. Quem tem menos que isso pode sacar tudo de uma vez.
-SAQUE_MINIMO = Decimal(os.getenv("SAQUE_MINIMO", "10.00"))
 # Segredo combinado com o intermediador para ASSINAR os avisos de pagamento (webhook).
 # Quem não sabe o segredo não consegue fabricar um aviso de "pago". Em produção vem
 # da variável de ambiente, nunca do código.

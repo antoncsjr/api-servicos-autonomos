@@ -8,7 +8,8 @@ O caminho do dinheiro:
      (ou, sem webhook, o app pede POST /pedidos/{id}/pagamento/verificar e a
      API pergunta ao intermediador; o app nunca diz "paguei")
   4. API confere tudo e marca como RETIDO; o código de início aparece
-  5. Pedido concluído -> liberado ao prestador; cancelado -> devolvido ao cliente
+  5. Pedido concluído -> repassado à conta de recebimento do prestador;
+     cancelado -> devolvido ao cliente
 
 As regras e as conferências ficam em app/pagamentos.py.
 """
@@ -69,6 +70,12 @@ def pagar_pedido(
     pagamento = pedido.pagamento
     if pagamento is not None and pagamento.status != models.StatusPagamento.AGUARDANDO:
         raise HTTPException(status.HTTP_409_CONFLICT, "Este pedido já foi pago")
+    # Pedido aceito antes de ligar o Asaas: o dinheiro não teria para onde ir
+    if pagamento is None and provedor.exige_conta_recebimento and not pedido.prestador.asaas_wallet_id:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "O profissional ainda está ativando a conta para receber. Tente de novo mais tarde.",
+        )
 
     if pagamento is None:
         cpf = dados.cpf if dados else None

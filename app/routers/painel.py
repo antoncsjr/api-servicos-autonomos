@@ -35,10 +35,9 @@ def mes_seguinte(ano: int, mes: int) -> tuple[int, int]:
     return (ano + 1, 1) if mes == 12 else (ano, mes + 1)
 
 
-@router.get("/me/painel", response_model=schemas.PainelPrestador)
-def meu_painel(eu: models.Usuario = Depends(get_usuario_atual), db: Session = Depends(get_db)):
+def ganhos_por_mes(db: Session, prestador_id: int) -> list[schemas.ResumoDoMes]:
+    """Os últimos 6 meses (usado no painel e na aba Ganhos)."""
     hoje = datetime.now()
-
     # Os 6 meses: começa 5 meses atrás e vai até o atual
     ano, mes = hoje.year, hoje.month
     for _ in range(MESES_NO_GRAFICO - 1):
@@ -50,7 +49,7 @@ def meu_painel(eu: models.Usuario = Depends(get_usuario_atual), db: Session = De
         # GANHO = o que ele recebe (sem a taxa) dos pedidos CONCLUÍDOS naquele mês
         ganhos, quantos = db.execute(
             select(func.coalesce(func.sum(models.Pedido.valor_prestador), 0), func.count(models.Pedido.id)).where(
-                models.Pedido.prestador_id == eu.id,
+                models.Pedido.prestador_id == prestador_id,
                 models.Pedido.status == models.StatusPedido.CONCLUIDO,
                 models.Pedido.concluido_em >= inicio,
                 models.Pedido.concluido_em < fim,
@@ -58,6 +57,12 @@ def meu_painel(eu: models.Usuario = Depends(get_usuario_atual), db: Session = De
         ).one()
         meses.append(schemas.ResumoDoMes(mes=f"{ano}-{mes:02d}", ganhos=Decimal(ganhos), servicos_concluidos=quantos))
         ano, mes = mes_seguinte(ano, mes)
+    return meses
+
+
+@router.get("/me/painel", response_model=schemas.PainelPrestador)
+def meu_painel(eu: models.Usuario = Depends(get_usuario_atual), db: Session = Depends(get_db)):
+    meses = ganhos_por_mes(db, eu.id)
 
     # A RECEBER = já pago pelo cliente e guardado (retido) esperando a confirmação
     a_receber = db.scalar(

@@ -25,6 +25,7 @@ class AsaasFalso:
         self.chamadas = []  # (método, caminho, corpo)
         self.cobrancas = {}
         self.transferencias = {}
+        self.contas = []
         self.situacao_da_transferencia = "PENDING"
         self.erro = {}  # caminho -> código HTTP para responder com erro
         self.sem_resposta = set()  # caminhos que "demoram demais"
@@ -55,6 +56,12 @@ class AsaasFalso:
             if caminho.endswith("/refund"):
                 self.cobrancas[numero]["status"] = "REFUNDED"
                 return httpx.Response(200, json=self.cobrancas[numero])
+        if request.method == "POST" and caminho == "/accounts":
+            numero = len(self.contas) + 1
+            self.contas.append(corpo)
+            # Igual ao Asaas: devolve também uma chave de API da subconta (que a API descarta)
+            return httpx.Response(200, json={"id": f"acc_{numero}", "walletId": f"wal_{numero}",
+                                             "accessToken": "chave-secreta-da-subconta"})
         if request.method == "POST" and caminho == "/transfers":
             numero = f"tra_{len(self.transferencias) + 1}"
             self.transferencias[numero] = {"id": numero, "status": self.situacao_da_transferencia, "value": corpo["value"]}
@@ -82,8 +89,12 @@ def asaas(monkeypatch):
 
 
 @pytest.fixture
-def aceito(client, pedido, prestador_logado):
-    mudar_status(client, pedido["id"], "aceito", prestador_logado[1])
+def aceito(client, pedido, prestador_logado, db):
+    """Pedido aceito por um profissional que JÁ tem conta de recebimento no Asaas."""
+    usuario, headers = prestador_logado
+    db.get(models.Usuario, usuario["id"]).asaas_wallet_id = "wal_do_joao"
+    db.commit()
+    assert mudar_status(client, pedido["id"], "aceito", headers).status_code == 200
     return pedido
 
 
@@ -273,67 +284,177 @@ def test_estorno_que_falhou_e_tentado_de_novo(client, aceito, cliente_logado, as
     assert status_do_pagamento(client, aceito["id"], headers) == "devolvido"
 
 
-# ---------- Saque por Pix ----------
-def preparar_saque(client, headers):
-    resposta = client.put("/me/carteira/pix", headers=headers,
-                          json={"tipo": "cpf", "chave": CPF_VALIDO, "senha": SENHA_PADRAO})
-    assert resposta.status_code == 200
+# ---------- Conta de recebimento (subconta) ----------
+DADOS_CONTA = {
+    "cpf_cnpj": CPF_VALIDO, "data_nascimento": "1990-05-20", "renda_mensal": "3000.00",
+    "cep": "50000-000", "endereco": "Rua das Flores", "numero": "123", "complemento": "Apto 2",
+    "bairro": "Boa Vista", "senha": SENHA_PADRAO,
+}
 
 
-def test_saque_vira_pix_no_asaas(client, pedido_concluido, prestador_logado, monkeypatch):
-    asaas = ligar_asaas(monkeypatch)  # o pedido foi pago antes, pelo simulado
-    _, headers = prestador_logado
-    preparar_saque(client, headers)
-    resposta = client.post("/me/saques", headers=headers, json={"valor": "114.00"})
+def test_abrir_conta_de_recebimento_no_asaas(client, prestador_logado, asaas, db):
+    usuario, headers = prestador_logado
+    resposta = client.post("/me/conta-recebimento", headers=headers, json=DADOS_CONTA)
     assert resposta.status_code == 201, resposta.text
-    [pix] = asaas.feitas("POST", "/transfers")
-    assert pix["value"] == 114.0 and pix["operationType"] == "PIX"
-    assert pix["pixAddressKey"] == "52998224725" and pix["pixAddressKeyType"] == "CPF"
-    assert resposta.json()["saques"][0]["status"] == "solicitado"  # o Pix ainda está a caminho
+    assert resposta.json() == {"situacao": "em_analise", "exigida": True}  # o Asaas confere os documentos
 
-    # Abrir a carteira pergunta ao Asaas: o Pix caiu
-    asaas.transferencias["tra_1"]["status"] = "DONE"
-    dados = client.get("/me/carteira", headers=headers).json()
-    assert dados["saques"][0]["status"] == "pago"
+    [conta] = asaas.feitas("POST", "/accounts")
+    assert conta["cpfCnpj"] == "52998224725" and conta["birthDate"] == "1990-05-20"
+    assert conta["postalCode"] == "50000000" and conta["incomeValue"] == 3000.0
+    assert conta["email"] == "joao@teste.com" and conta["name"] == usuario["nome"]
+    assert conta["complement"] == "Apto 2" and "companyType" not in conta
+
+    pessoa = db.get(models.Usuario, usuario["id"])
+    assert (pessoa.asaas_conta_id, pessoa.asaas_wallet_id) == ("acc_1", "wal_1")
+    # A chave de API da subconta NUNCA é guardada (a API não precisa dela)
+    guardado = json.dumps({k: str(v) for k, v in vars(pessoa).items()})
+    assert "chave-secreta-da-subconta" not in guardado and "52998224725" not in guardado
 
 
-def test_saque_que_voltou_devolve_o_saldo(client, pedido_concluido, prestador_logado, monkeypatch):
-    ligar_asaas(monkeypatch)
+def test_asaas_recusou_a_conta(client, prestador_logado, asaas, db):
+    usuario, headers = prestador_logado
+    asaas.erro["/accounts"] = 400
+    resposta = client.post("/me/conta-recebimento", headers=headers, json=DADOS_CONTA)
+    assert resposta.status_code == 502 and "Recusado" in resposta.json()["detail"]
+    assert db.get(models.Usuario, usuario["id"]).asaas_conta_id is None
+
+
+def test_analise_da_conta_chega_por_aviso(client, prestador_logado, asaas, db):
     _, headers = prestador_logado
-    preparar_saque(client, headers)
-    client.post("/me/saques", headers=headers, json={"valor": "114.00"})
-    resposta = webhook(client, "TRANSFER_FAILED", {"id": "tra_1", "status": "FAILED", "failReason": "Chave inexistente"})
+    client.post("/me/conta-recebimento", headers=headers, json=DADOS_CONTA)
+    corpo = {"id": "evt_9", "event": "ACCOUNT_STATUS_GENERAL_APPROVAL_APPROVED", "account": {"id": "acc_1"}}
+    resposta = client.post("/pagamentos/webhook/asaas", content=json.dumps(corpo).encode(),
+                           headers={"asaas-access-token": TOKEN_WEBHOOK})
     assert resposta.status_code == 200
-    dados = client.get("/me/carteira", headers=headers).json()
-    assert dados["saques"][0]["status"] == "falhou"
-    assert dados["saques"][0]["motivo_falha"] == "Chave inexistente"
-    assert Decimal(dados["saldo_disponivel"]) == Decimal("114.00")
+    assert client.get("/me/ganhos", headers=headers).json()["conta_recebimento"]["situacao"] == "aprovada"
+    assert db.query(models.Notificacao).filter(models.Notificacao.titulo.contains("aprovada")).count() == 1
+    corpo["event"] = "ACCOUNT_STATUS_GENERAL_APPROVAL_REJECTED"
+    client.post("/pagamentos/webhook/asaas", content=json.dumps(corpo).encode(),
+                headers={"asaas-access-token": TOKEN_WEBHOOK})
+    assert client.get("/me/ganhos", headers=headers).json()["conta_recebimento"]["situacao"] == "recusada"
 
 
-def test_saque_recusado_pelo_asaas(client, pedido_concluido, prestador_logado, monkeypatch):
+def test_sem_conta_de_recebimento_nao_aceita_nem_orca(client, pedido, prestador_logado, asaas):
+    _, headers = prestador_logado
+    resposta = mudar_status(client, pedido["id"], "aceito", headers)
+    assert resposta.status_code == 409 and "conta de recebimento" in resposta.json()["detail"]
+    orcamento = client.post(f"/pedidos/{pedido['id']}/orcamento", headers=headers,
+                            json={"valor": "150.00", "descricao": "Troca da resistência e da fiação"})
+    assert orcamento.status_code == 409
+    assert mudar_status(client, pedido["id"], "recusado", headers).status_code == 200  # recusar continua livre
+
+
+def test_pedido_aceito_antes_do_asaas_nao_cobra_sem_conta(client, pedido, prestador_logado, cliente_logado,
+                                                          monkeypatch):
+    mudar_status(client, pedido["id"], "aceito", prestador_logado[1])  # ainda no simulado
     asaas = ligar_asaas(monkeypatch)
+    resposta = pedir_link(client, pedido["id"], cliente_logado[1], CPF_VALIDO)
+    assert resposta.status_code == 409 and "ativando a conta" in resposta.json()["detail"]
+    assert asaas.chamadas == []
+
+
+# ---------- Repasse: a parte do profissional vai para a conta dele ----------
+def concluir(client, pedido_id, headers_prestador, headers_cliente):
+    """Já pago: o prestador inicia com o código, diz "terminei" e o cliente confirma."""
+    codigo = client.get(f"/pedidos/{pedido_id}", headers=headers_cliente).json()["codigo_inicio"]
+    assert client.post(f"/pedidos/{pedido_id}/iniciar", json={"codigo": codigo},
+                       headers=headers_prestador).status_code == 200
+    mudar_status(client, pedido_id, "aguardando_confirmacao", headers_prestador)
+    assert mudar_status(client, pedido_id, "concluido", headers_cliente).status_code == 200
+
+
+def pagamento_do(db, pedido_id) -> models.Pagamento:
+    db.expire_all()
+    return db.query(models.Pagamento).filter_by(pedido_id=pedido_id).one()
+
+
+def test_conclusao_repassa_para_a_conta_do_profissional(client, aceito, cliente_logado, prestador_logado,
+                                                         asaas, db):
+    _, h_cliente = cliente_logado
+    _, h_prestador = prestador_logado
+    pagar_pelo_asaas(client, aceito["id"], h_cliente, asaas)
+    assert asaas.feitas("POST", "/transfers") == []  # pago, mas ainda guardado
+    concluir(client, aceito["id"], h_prestador, h_cliente)
+
+    [repasse] = asaas.feitas("POST", "/transfers")
+    assert repasse["value"] == 114.0  # o preço menos a taxa, calculado aqui
+    assert repasse["walletId"] == "wal_do_joao"  # para a conta DELE, nunca uma chave digitada
+    assert repasse["externalReference"] == f"repasse-pedido-{aceito['id']}"
+    pagamento = pagamento_do(db, aceito["id"])
+    assert pagamento.status == models.StatusPagamento.LIBERADO
+    assert pagamento.repasse_status == models.StatusRepasse.ENVIANDO
+
+    # Abrir os Ganhos pergunta ao Asaas: a transferência caiu
+    assert client.get("/me/ganhos", headers=h_prestador).json()["repasses"][0]["situacao"] == "enviando"
+    asaas.transferencias["tra_1"]["status"] = "DONE"
+    dados = client.get("/me/ganhos", headers=h_prestador).json()
+    assert dados["repasses"][0]["situacao"] == "recebido"
+    assert Decimal(dados["recebido_no_mes"]) == Decimal("114.00")
+
+
+def test_aviso_de_transferencia_feita(client, aceito, cliente_logado, prestador_logado, asaas, db):
+    _, h_cliente = cliente_logado
+    pagar_pelo_asaas(client, aceito["id"], h_cliente, asaas)
+    concluir(client, aceito["id"], prestador_logado[1], h_cliente)
+    assert webhook(client, "TRANSFER_DONE", {"id": "tra_1", "status": "DONE"}).status_code == 200
+    assert webhook(client, "TRANSFER_DONE", {"id": "tra_1", "status": "DONE"}).status_code == 200  # repetido
+    assert pagamento_do(db, aceito["id"]).repasse_status == models.StatusRepasse.FEITO
+    assert webhook(client, "TRANSFER_DONE", {"id": "tra_inventada", "status": "DONE"}).status_code == 400
+
+
+def test_repasse_recusado_fica_retido_e_tenta_de_novo(client, aceito, cliente_logado, prestador_logado, asaas, db):
+    _, h_cliente = cliente_logado
+    pagar_pelo_asaas(client, aceito["id"], h_cliente, asaas)
     asaas.erro["/transfers"] = 400
-    _, headers = prestador_logado
-    preparar_saque(client, headers)
-    assert client.post("/me/saques", headers=headers, json={"valor": "114.00"}).status_code == 502
-    dados = client.get("/me/carteira", headers=headers).json()
-    assert dados["saques"][0]["status"] == "falhou"
-    assert Decimal(dados["saldo_disponivel"]) == Decimal("114.00")  # pode tentar de novo
+    concluir(client, aceito["id"], prestador_logado[1], h_cliente)
+    # Nada foi enviado: o dinheiro continua guardado (nada some no caminho)
+    assert pagamento_do(db, aceito["id"]).status == models.StatusPagamento.RETIDO
+    del asaas.erro["/transfers"]
+    pagamentos.sincronizar_pagamentos(db)
+    pagamento = pagamento_do(db, aceito["id"])
+    assert pagamento.status == models.StatusPagamento.LIBERADO
+    assert pagamento.repasse_status == models.StatusRepasse.ENVIANDO
 
 
-def test_saque_sem_resposta_fica_em_analise(client, pedido_concluido, prestador_logado, monkeypatch):
-    asaas = ligar_asaas(monkeypatch)
+def test_transferencia_que_voltou_e_mandada_de_novo(client, aceito, cliente_logado, prestador_logado, asaas, db):
+    _, h_cliente = cliente_logado
+    pagar_pelo_asaas(client, aceito["id"], h_cliente, asaas)
+    concluir(client, aceito["id"], prestador_logado[1], h_cliente)
+    webhook(client, "TRANSFER_FAILED", {"id": "tra_1", "status": "FAILED", "failReason": "Conta bloqueada"})
+    pagamento = pagamento_do(db, aceito["id"])
+    assert pagamento.repasse_status == models.StatusRepasse.FALHOU
+    assert pagamento.repasse_motivo == "Conta bloqueada"
+    pagamentos.sincronizar_pagamentos(db)  # a próxima sincronização manda de novo
+    assert len(asaas.feitas("POST", "/transfers")) == 2
+    assert pagamento_do(db, aceito["id"]).repasse_status == models.StatusRepasse.ENVIANDO
+
+
+def test_repasse_sem_resposta_nao_e_repetido(client, aceito, cliente_logado, prestador_logado, asaas, db):
+    _, h_cliente = cliente_logado
+    pagar_pelo_asaas(client, aceito["id"], h_cliente, asaas)
     asaas.sem_resposta.add("/transfers")
-    _, headers = prestador_logado
-    preparar_saque(client, headers)
-    resposta = client.post("/me/saques", headers=headers, json={"valor": "114.00"})
-    assert resposta.status_code == 502
-    assert "não precisa pedir de novo" in resposta.json()["detail"]
-    # Não sabemos se o Pix saiu: o saldo NÃO volta (senão poderia sacar duas vezes)
-    dados = client.get("/me/carteira", headers=headers).json()
-    assert dados["saques"][0]["status"] == "solicitado"
-    assert Decimal(dados["saldo_disponivel"]) == 0
-    assert client.post("/me/saques", headers=headers, json={"valor": "10.00"}).status_code == 409
+    concluir(client, aceito["id"], prestador_logado[1], h_cliente)
+    # Não sabemos se o dinheiro saiu: fica "a conferir" e NÃO tentamos de novo
+    # sozinhos (senão o profissional poderia receber duas vezes)
+    pagamento = pagamento_do(db, aceito["id"])
+    assert pagamento.status == models.StatusPagamento.LIBERADO
+    assert pagamento.repasse_status == models.StatusRepasse.VERIFICAR
+    asaas.sem_resposta.clear()
+    pagamentos.sincronizar_pagamentos(db)
+    assert len(asaas.feitas("POST", "/transfers")) == 1
+    dados = client.get("/me/ganhos", headers=prestador_logado[1]).json()
+    assert dados["repasses"][0]["situacao"] == "verificar"
+
+
+def test_nao_exclui_conta_com_repasse_a_caminho(client, aceito, cliente_logado, prestador_logado, asaas):
+    _, h_cliente = cliente_logado
+    _, h_prestador = prestador_logado
+    pagar_pelo_asaas(client, aceito["id"], h_cliente, asaas)
+    concluir(client, aceito["id"], h_prestador, h_cliente)
+    resposta = client.post("/me/excluir-conta", json={"senha": SENHA_PADRAO}, headers=h_prestador)
+    assert resposta.status_code == 409 and "a caminho" in resposta.json()["detail"]
+    webhook(client, "TRANSFER_DONE", {"id": "tra_1", "status": "DONE"})
+    assert client.post("/me/excluir-conta", json={"senha": SENHA_PADRAO}, headers=h_prestador).status_code == 204
 
 
 # ---------- Produção ----------

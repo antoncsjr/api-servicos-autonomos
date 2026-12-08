@@ -48,7 +48,7 @@ DURACAO_MINIMA, DURACAO_MAXIMA = 30, 720
 # Uma reserva por vez na agenda de cada profissional: dois clientes que pedem o
 # MESMO horário no mesmo instante não podem passar os dois pela conferência.
 # Quem chega primeiro reserva; o segundo já encontra o horário ocupado.
-# (Com vários servidores, isso teria de ser uma trava no banco, como na carteira.)
+# (Com vários servidores, isso teria de ser uma trava no banco, com with_for_update.)
 _travas: dict[int, threading.Lock] = defaultdict(threading.Lock)
 
 
