@@ -235,6 +235,9 @@ class Pedido(Base):
     prazo_confirmacao: Mapped[datetime | None] = mapped_column(DateTime)  # até quando o cliente responde
     contestado_em: Mapped[datetime | None] = mapped_column(DateTime)
     motivo_contestacao: Mapped[str | None] = mapped_column(Text)
+    # O outro lado: a resposta (defesa) do prestador à contestação, com data e hora
+    resposta_contestacao: Mapped[str | None] = mapped_column(Text)
+    respondido_em: Mapped[datetime | None] = mapped_column(DateTime)
     concluido_em: Mapped[datetime | None] = mapped_column(DateTime)
     # True = concluído porque o cliente não respondeu no prazo
     concluido_automaticamente: Mapped[bool] = mapped_column(default=False, server_default=false())
@@ -265,14 +268,18 @@ class Pedido(Base):
 
 class FotoContestacao(Base):
     """
-    Foto que o cliente manda ao contestar: a PROVA do problema (parede mal
-    pintada, vazamento que continua...). É PRIVADA: fica fora da pasta pública
-    e só o cliente e o prestador daquele pedido conseguem ver (com login).
+    Foto-prova de uma contestação. Dois lados:
+    - "cliente": mostra o problema (parede mal pintada, vazamento que continua...);
+    - "prestador": a defesa (o serviço pronto, o antes e depois...).
+    É PRIVADA: fica fora da pasta pública e só o cliente e o prestador daquele
+    pedido conseguem ver (com login).
     """
     __tablename__ = "fotos_contestacao"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), index=True)
+    # Quem mandou: "cliente" (contestação) ou "prestador" (resposta)
+    lado: Mapped[str] = mapped_column(String(10), default="cliente", server_default="cliente")
     # Só o NOME do arquivo na pasta privado/ (nunca um endereço público)
     arquivo: Mapped[str] = mapped_column(String(100))
     enviada_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

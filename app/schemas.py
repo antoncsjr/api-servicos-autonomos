@@ -437,7 +437,10 @@ class PedidoResposta(BaseModel):
     prazo_confirmacao: datetime | None = None
     contestado_em: datetime | None = None
     motivo_contestacao: str | None = None
-    # As fotos-prova da contestação. "url" é uma rota que EXIGE login (não é pública)
+    # A defesa do prestador (vazia enquanto ele não respondeu)
+    resposta_contestacao: str | None = None
+    respondido_em: datetime | None = None
+    # As fotos-prova dos DOIS lados (veja "lado"). "url" é uma rota que EXIGE login
     fotos_contestacao: list["FotoContestacaoResposta"] = []
     concluido_em: datetime | None = None
     concluido_automaticamente: bool = False
@@ -544,6 +547,7 @@ class FotoContestacaoResposta(BaseModel):
 
     id: int
     url: str
+    lado: str  # "cliente" (o problema) ou "prestador" (a resposta)
     enviada_em: datetime
 
 
