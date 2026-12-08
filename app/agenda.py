@@ -16,8 +16,9 @@ Regras (Python puro, como em regras_pedido.py, fácil de testar):
   PEDE, o horário fica reservado; se o profissional recusa (ou o cliente
   cancela), ele volta a ficar livre; se aceita, continua ocupado.
 - Serviço "a combinar" (sem duração) segura 1 hora até os dois combinarem.
-- Quem não montou a agenda: o cliente escolhe o horário que quiser, desde que
-  não bata em outro pedido ativo do profissional.
+- Dia que o profissional NÃO marcou no calendário = ele não atende nesse dia.
+  Sem nenhum dia marcado (ou sem agenda montada), ele não recebe pedidos: o
+  app avisa o profissional para montar a agenda.
 """
 import threading
 from collections import defaultdict
@@ -173,28 +174,15 @@ def horarios_livres(
     return resultado
 
 
-def horarios_reservados(
-    db: Session, prestador_id: int, duracao: int | None = None, agora: datetime | None = None,
-) -> list[tuple[date, list[int]]]:
+def tem_dias_abertos(db: Session, prestador_id: int, agora: datetime | None = None) -> bool:
     """
-    Para quem NÃO montou a agenda: os começos (de 30 em 30 minutos) que já não
-    dá para pedir, porque um trabalho desta duração bateria num pedido ativo.
-    Mesmo período de horarios_livres; só os dias que têm algum pedido.
+    O profissional tem algum dia marcado de amanhã em diante (dentro do que o
+    cliente enxerga)? Sem isso ninguém consegue contratá-lo: o app mostra um
+    aviso para ele montar a agenda.
     """
-    duracao = duracao_de(duracao)
     agora = agora or datetime.now()
     primeiro = agora.date() + timedelta(days=1)
-    ultimo = primeiro + timedelta(days=DIAS_A_FRENTE - 1)
-    pedidos = ocupados(db, prestador_id, _dia_inteiro(primeiro)[0], _dia_inteiro(ultimo)[1])
-    resultado = []
-    for data in sorted({quando.date() for quando, _ in pedidos}):
-        tomados = _trechos_tomados(data, pedidos, None)
-        minutos = [
-            m for m in range(0, 24 * 60, INTERVALO_MINUTOS)
-            if _sobrepoe(m, m + duracao, tomados)
-        ]
-        resultado.append((data, minutos))
-    return resultado
+    return bool(dias_marcados(db, prestador_id, primeiro, primeiro + timedelta(days=DIAS_A_FRENTE - 1)))
 
 
 def horario_disponivel(db: Session, prestador_id: int, quando: datetime, duracao: int | None = None) -> bool:

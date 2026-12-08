@@ -93,6 +93,20 @@ def main():
         else:
             print("  o João já tem serviço cadastrado")
 
+        # Sem dias marcados no calendário ninguém consegue contratar o João:
+        # abre a agenda dele nos próximos 30 dias (de segunda a sábado, das 8h às 18h)
+        print("Agenda:")
+        if not db.scalar(select(models.HorarioAtendimento).where(models.HorarioAtendimento.usuario_id == joao.id)):
+            db.add(models.HorarioAtendimento(usuario_id=joao.id, inicio_min=8 * 60, fim_min=18 * 60))
+            hoje = datetime.now().date()
+            for i in range(1, 31):
+                dia = hoje + timedelta(days=i)
+                if dia.weekday() < 6:  # 6 = domingo
+                    db.add(models.DiaAtendimento(usuario_id=joao.id, data=dia, inicio_min=8 * 60, fim_min=18 * 60))
+            print("  aberta:    próximos 30 dias, de segunda a sábado, das 8h às 18h")
+        else:
+            print("  o João já tem agenda")
+
         print("Pedido concluído e avaliado:")
         ja_avaliado = db.scalar(
             select(models.Avaliacao).join(models.Avaliacao.pedido)

@@ -5,7 +5,7 @@ aceita (o pedido vira "aceito" com esse preço) ou recusa.
 from decimal import Decimal
 
 from app import models
-from tests.conftest import AMANHA, mudar_status, pagar
+from tests.conftest import AMANHA, abrir_agenda, mudar_status, pagar
 
 ORCAMENTO = {"valor": "850.00", "descricao": "Pintura de 2 quartos com tinta acrílica, material incluso, 3 dias"}
 
@@ -107,6 +107,7 @@ def test_com_orcamento_esperando_o_prestador_nao_aceita_direto(client, pedido, p
 def test_servico_sob_orcamento_so_aceita_por_orcamento(client, prestador_logado, cliente_logado, categoria):
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
+    abrir_agenda(client, headers_prestador)
     servico = client.post("/servicos", headers=headers_prestador, json={
         "titulo": "Pintura de apartamento", "preco": "300.00", "unidade_preco": "sob_orcamento",
         "categoria_id": categoria["id"],

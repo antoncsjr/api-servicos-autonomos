@@ -829,11 +829,9 @@ class DiaLivre(BaseModel):
 
 
 class HorariosLivres(BaseModel):
-    tem_agenda: bool  # False = o profissional não montou a agenda: qualquer horário livre vale
-    dias: list[DiaLivre]
-    # Só para quem NÃO montou a agenda: os começos que já estão reservados por
-    # outro pedido (o app mostra como indisponíveis). Nunca diz de quem é o pedido.
-    reservados: list[DiaLivre] = []
+    # False = o profissional não montou a agenda (e por isso não recebe pedidos)
+    tem_agenda: bool
+    dias: list[DiaLivre]  # vazio = nenhum horário livre: não dá para pedir
 
 
 class AreaAtendimentoDados(BaseModel):

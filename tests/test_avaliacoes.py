@@ -1,7 +1,7 @@
 """Testes das avaliações e da média do prestador."""
 import pytest
 
-from tests.conftest import AMANHA, levar_ate_em_andamento, mudar_status
+from tests.conftest import AMANHA, abrir_agenda, levar_ate_em_andamento, mudar_status
 
 
 def avaliar(client, pedido_id, headers, nota=5, comentario="Excelente!", pontos_fortes=None):
@@ -231,6 +231,7 @@ def test_ordenar_pelos_melhor_avaliados(client, categoria, criar_usuario, login,
     for email, nota in notas.items():
         criar_usuario("prestador", email=email)
         headers = login(email)
+        abrir_agenda(client, headers)
         servico = client.post("/servicos", headers=headers, json={
             "titulo": f"Serviço de {email}", "preco": "100.00",
             "unidade_preco": "por_hora", "categoria_id": categoria["id"],

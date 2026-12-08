@@ -162,10 +162,27 @@ def cliente_logado(criar_usuario, login):
     return usuario, login("ana@teste.com")
 
 
+def abrir_agenda(client, headers, dias=14):
+    """
+    Marca os próximos dias no calendário do profissional, das 8h às 18h.
+    Sem dias marcados ninguém consegue contratá-lo (como no app de verdade).
+    """
+    hoje = datetime.now().date()
+    resposta = client.put("/me/agenda", headers=headers, json={
+        "padrao": {"inicio": 8 * 60, "fim": 18 * 60},
+        "dias": [
+            {"data": str(hoje + timedelta(days=i)), "inicio": 8 * 60, "fim": 18 * 60}
+            for i in range(1, dias + 1)
+        ],
+    })
+    assert resposta.status_code == 200, resposta.text
+
+
 @pytest.fixture
 def servico(client, prestador_logado, categoria):
-    """Um serviço do prestador_logado (João)."""
+    """Um serviço do prestador_logado (João), com a agenda aberta."""
     _, headers = prestador_logado
+    abrir_agenda(client, headers)
     resposta = client.post("/servicos", headers=headers, json={
         "titulo": "Instalação de chuveiro",
         "preco": "120.00",
@@ -176,7 +193,8 @@ def servico(client, prestador_logado, categoria):
 
 
 # ---------- Pedidos ----------
-AMANHA = (datetime.now() + timedelta(days=1)).replace(microsecond=0).isoformat()
+# Amanhã às 10h: um horário que existe na agenda aberta por abrir_agenda()
+AMANHA = (datetime.now() + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0).isoformat()
 
 
 def mudar_status(client, pedido_id, novo_status, headers):
