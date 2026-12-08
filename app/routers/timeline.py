@@ -55,10 +55,10 @@ def timeline(
         .limit(limite)
         .offset((pagina - 1) * limite)  # página 2 pula os 20 primeiros, e assim por diante
     )
-    if cidade and cidade.strip():
-        consulta = consulta.where(models.Usuario.cidade.ilike(cidades.para_filtro(cidade, uf)))
-    if uf:
-        consulta = consulta.where(models.Usuario.uf == uf.upper())
+    # Quem MORA na cidade ou marcou que ATENDE nela (app/cidades.py)
+    regiao = cidades.filtro_de_regiao(cidade, uf)
+    if regiao is not None:
+        consulta = consulta.where(regiao)
 
     return [
         schemas.ItemTimeline(

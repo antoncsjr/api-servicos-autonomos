@@ -173,6 +173,10 @@ def exportar_meus_dados(
             select(models.Denuncia).where(models.Denuncia.autor_id == usuario.id).order_by(models.Denuncia.id)
         ).all(),
         bloqueios=listar_bloqueios(usuario, db),
+        area_atendimento=schemas.AreaAtendimentoDados.model_construct(
+            cidades=[schemas.CidadeUF.model_construct(cidade=a.cidade, uf=a.uf) for a in usuario.areas_atendimento],
+            bairros_atendidos=usuario.bairros_atendidos,
+        ),
         favoritos=[f.prestador for f in db.scalars(
             select(models.Favorito).where(models.Favorito.usuario_id == usuario.id).order_by(models.Favorito.id)
         )],
@@ -220,6 +224,8 @@ def excluir_minha_conta(
     usuario.cidade = None
     usuario.uf = None
     usuario.bio = None
+    usuario.bairros_atendidos = None
+    usuario.areas_atendimento = []  # as cidades onde atendia também saem
     usuario.eh_admin = False  # conta excluída não continua na equipe
     usuario.anonimizado_em = agora_utc()
 
