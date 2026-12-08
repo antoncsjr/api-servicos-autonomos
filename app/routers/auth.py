@@ -23,7 +23,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from app import config, models, schemas
+from app import config, limite, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.security import (
@@ -73,17 +73,25 @@ def login(
 ):
     # Mesmo jeito do cadastro: "Ana@Teste.com" encontra a conta "ana@teste.com"
     email = schemas.normalizar_email(form.username)
+    ip = limite.ip_de(request)
+    # Antes de olhar a senha: esta conta (ou este aparelho) já errou demais?
+    limite.verificar("login-email", email, limite.LOGIN_POR_EMAIL)
+    limite.verificar("login-ip", ip, limite.LOGIN_POR_IP)
     usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
 
     # Mesma mensagem para "e-mail não existe" e "senha errada": assim um invasor
     # não consegue descobrir quais e-mails estão cadastrados.
     if not usuario or not verificar_senha(form.password, usuario.senha_hash):
+        # Só os ERROS contam: quem acerta a senha de primeira nunca é barrado
+        limite.registrar("login-email", email, limite.LOGIN_POR_EMAIL)
+        limite.registrar("login-ip", ip, limite.LOGIN_POR_IP)
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
             "E-mail ou senha incorretos",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    limite.zerar("login-email", email)  # acertou: os erros de antes deixam de contar
     request.state.usuario_id = usuario.id  # para o registro de acesso
     return emitir_tokens(usuario.id, db)
 

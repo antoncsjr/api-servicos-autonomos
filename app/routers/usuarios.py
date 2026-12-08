@@ -1,9 +1,9 @@
 """Endpoint de cadastro. O perfil público do prestador fica em prestadores.py."""
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import config, models, schemas
+from app import config, limite, models, schemas
 from app.database import get_db
 from app.security import gerar_hash_senha
 
@@ -11,7 +11,9 @@ router = APIRouter(tags=["Usuários"])
 
 
 @router.post("/usuarios", response_model=schemas.UsuarioResposta, status_code=status.HTTP_201_CREATED)
-def cadastrar_usuario(dados: schemas.UsuarioCriar, db: Session = Depends(get_db)):
+def cadastrar_usuario(dados: schemas.UsuarioCriar, request: Request, db: Session = Depends(get_db)):
+    # Muitas contas novas do mesmo lugar em pouco tempo = robô criando contas falsas
+    limite.consumir("cadastro", limite.ip_de(request), limite.CADASTRO_POR_IP)
     # Regra de negócio: não pode existir dois usuários com o mesmo e-mail
     ja_existe = db.scalar(select(models.Usuario).where(models.Usuario.email == dados.email))
     if ja_existe:
