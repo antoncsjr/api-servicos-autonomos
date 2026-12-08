@@ -12,9 +12,14 @@ O passo a passo justo (veja app/regras_pedido.py e app/pagamentos.py):
   4. Cliente confirma         -> PATCH status "concluido"
      ou contesta              -> POST /pedidos/{id}/contestar com o motivo
      ou não responde no prazo -> concluído sozinho
+
+Combinar o horário: o cliente SUGERE o começo; o prestador pode propor outro
+(POST /pedidos/{id}/horario, com a duração) e o cliente aceita ou recusa
+(POST /pedidos/{id}/horario/responder). Se o trabalho passar do previsto,
+o prestador avisa e estende o tempo (POST /pedidos/{id}/estender).
 """
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
@@ -130,8 +135,9 @@ def criar_pedido(
     if ha_bloqueio(db, cliente.id, servico.prestador_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível fazer pedidos para este profissional.")
     # Quem montou a agenda só recebe pedidos nos horários livres dela
+    # (o trabalho precisa CABER inteiro: um serviço de dia inteiro não começa às 16h)
     if agenda.tem_agenda(db, servico.prestador_id) and not agenda.horario_disponivel(
-        db, servico.prestador_id, dados.data_desejada,
+        db, servico.prestador_id, dados.data_desejada, servico.duracao_minutos,
     ):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -146,6 +152,7 @@ def criar_pedido(
         cliente_id=cliente.id,
         prestador_id=servico.prestador_id,
         preco_no_pedido=servico.preco,  # congela o preço atual
+        duracao_minutos=servico.duracao_minutos,  # e a duração (None = a combinar)
         taxa_percentual=percentual,
         valor_taxa=taxa,
         valor_prestador=valor_prestador,
@@ -280,6 +287,8 @@ def mudar_status(
         # Com orçamento, quem "aceita" é o CLIENTE (aceitando o valor proposto)
         if pedido.orcamento_enviado_em and pedido.orcamento_aceito is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "Você mandou um orçamento: espere o cliente responder.")
+        if horario_esperando_resposta(pedido):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Você propôs outro horário: espere o cliente responder.")
         if pedido.servico.unidade_preco == models.UnidadePreco.SOB_ORCAMENTO:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
@@ -599,3 +608,147 @@ def responder_orcamento(
         texto.format(quem=notificacoes.primeiro_nome(cliente), servico=pedido.servico.titulo), pedido,
     )
     return para_resposta(pedido, cliente)
+
+
+# ---------- Combinar o horário ----------
+# Só dá para mexer no horário antes do trabalho começar (pendente ou aceito).
+STATUS_COM_HORARIO_ABERTO = (models.StatusPedido.PENDENTE, models.StatusPedido.ACEITO)
+
+
+def horario_esperando_resposta(pedido: models.Pedido) -> bool:
+    return pedido.horario_proposto_em is not None and pedido.horario_aceito is None
+
+
+def texto_data(quando: datetime) -> str:
+    """15/01 às 14:00 (sem endereço nem valores: vai no push)."""
+    return quando.strftime("%d/%m às %H:%M")
+
+
+@router.post("/{pedido_id}/horario", response_model=schemas.PedidoResposta)
+def propor_horario(
+    pedido_id: int,
+    dados: schemas.HorarioPropor,
+    prestador: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    O profissional propõe outro dia/hora e quanto tempo o trabalho leva
+    (ex.: o cliente pediu às 14h, mas a pintura leva o dia inteiro: "pode ser
+    terça às 8h, 8 horas?"). Mandar de novo SUBSTITUI a proposta anterior.
+    O pedido só muda quando o cliente aceitar.
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, prestador, db)
+    exigir_papel(pedido, prestador, PRESTADOR)
+    if pedido.status not in STATUS_COM_HORARIO_ABERTO:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Só dá para combinar o horário antes do trabalho começar")
+    if ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível propor horário para este pedido.")
+    if dados.data.date() > (datetime.now() + timedelta(days=agenda.DIAS_MAXIMOS_NA_AGENDA)).date():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Proponha um horário dentro dos próximos 3 meses")
+    if dados.data.hour * 60 + dados.data.minute + dados.duracao_minutos > 24 * 60:
+        raise HTTPException(status.HTTP_409_CONFLICT, "O trabalho precisa terminar no mesmo dia")
+    if agenda.choca_com_outro_pedido(db, pedido.prestador_id, dados.data, dados.duracao_minutos, pedido.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esse horário bate com outro pedido seu. Escolha outro.")
+
+    pedido.horario_proposto = dados.data
+    pedido.duracao_proposta = dados.duracao_minutos
+    pedido.horario_proposto_em = agora_utc()
+    pedido.horario_aceito = None  # uma proposta nova espera resposta de novo
+    pedido.horario_respondido_em = None
+    db.commit()
+    db.refresh(pedido)
+    notificacoes.avisar(
+        db, pedido.cliente, "horario_proposto", "Novo horário proposto",
+        f"{notificacoes.primeiro_nome(prestador)} propôs {texto_data(dados.data)} para "
+        f"\"{pedido.servico.titulo}\". Responda pelo app.",
+        pedido,
+    )
+    return para_resposta(pedido, prestador)
+
+
+@router.post("/{pedido_id}/horario/responder", response_model=schemas.PedidoResposta)
+def responder_horario(
+    pedido_id: int,
+    dados: schemas.HorarioResposta,
+    cliente: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    Aceitar: o pedido passa a valer no horário e com a duração propostos.
+    Recusar: continua o horário de antes; os dois conversam pelo chat e o
+    profissional pode propor outro (ou recusar o pedido).
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, cliente, db)
+    exigir_papel(pedido, cliente, CLIENTE)
+    if pedido.status not in STATUS_COM_HORARIO_ABERTO or not horario_esperando_resposta(pedido):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Não há horário proposto esperando resposta neste pedido")
+
+    if dados.aceitar:
+        if ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível aceitar este horário.")
+        if pedido.horario_proposto <= datetime.now():
+            raise HTTPException(status.HTTP_409_CONFLICT, "Esse horário já passou. Peça outro ao profissional.")
+        # Entre a proposta e a resposta, outro cliente pode ter pegado o horário
+        if agenda.choca_com_outro_pedido(
+            db, pedido.prestador_id, pedido.horario_proposto, pedido.duracao_proposta, pedido.id,
+        ):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "Esse horário acabou de ser ocupado. Peça outro ao profissional pelo chat.",
+            )
+        pedido.data_desejada = pedido.horario_proposto
+        pedido.duracao_minutos = pedido.duracao_proposta
+        tipo, titulo, texto = (
+            "horario_aceito", "Horário combinado!",
+            "{quem} aceitou o novo horário de \"{servico}\".",
+        )
+    else:
+        tipo, titulo, texto = (
+            "horario_recusado", "Horário recusado",
+            "{quem} não aceitou o novo horário de \"{servico}\". Combinem pelo chat.",
+        )
+    pedido.horario_aceito = dados.aceitar
+    pedido.horario_respondido_em = agora_utc()
+    db.commit()
+    db.refresh(pedido)
+    notificacoes.avisar(
+        db, pedido.prestador, tipo, titulo,
+        texto.format(quem=notificacoes.primeiro_nome(cliente), servico=pedido.servico.titulo), pedido,
+    )
+    return para_resposta(pedido, cliente)
+
+
+@router.post("/{pedido_id}/estender", response_model=schemas.PedidoResposta)
+def estender_tempo(
+    pedido_id: int,
+    dados: schemas.TempoEstender,
+    prestador: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    O trabalho vai levar mais do que o previsto: o profissional avisa quanto
+    tempo a mais. A agenda dele fica ocupada por esse tempo (ninguém marca em
+    cima) e o cliente recebe um aviso. O preço NÃO muda por aqui.
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, prestador, db)
+    exigir_papel(pedido, prestador, PRESTADOR)
+    if pedido.status not in (models.StatusPedido.ACEITO, models.StatusPedido.EM_ANDAMENTO):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Só dá para estender um pedido aceito ou em andamento")
+    nova = agenda.duracao_de(pedido.duracao_minutos) + dados.minutos
+    if nova > agenda.DURACAO_MAXIMA:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Um pedido pode ocupar no máximo 12 horas")
+    if agenda.choca_com_outro_pedido(db, pedido.prestador_id, pedido.data_desejada, nova, pedido.id):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Mais tempo bateria em outro pedido seu. Combine com o outro cliente antes.",
+        )
+
+    pedido.duracao_minutos = nova
+    db.commit()
+    db.refresh(pedido)
+    notificacoes.avisar(
+        db, pedido.cliente, "tempo_estendido", "O serviço vai levar mais tempo",
+        f"{notificacoes.primeiro_nome(prestador)} avisou que \"{pedido.servico.titulo}\" "
+        "vai levar mais tempo que o previsto. Veja no app.",
+        pedido,
+    )
+    return para_resposta(pedido, prestador)

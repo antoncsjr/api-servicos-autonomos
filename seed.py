@@ -83,6 +83,7 @@ def main():
                 descricao="Instalação completa com troca de resistência",
                 preco=Decimal("120.00"),
                 unidade_preco=models.UnidadePreco.POR_SERVICO,
+                duracao_minutos=60,  # leva cerca de 1 hora
                 prestador_id=joao.id,
                 categoria_id=eletrica.id,
             )

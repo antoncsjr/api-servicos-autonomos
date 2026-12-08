@@ -244,6 +244,11 @@ class Servico(Base):
     # (busca, perfil, "Meus anúncios"); só o título continua nos pedidos antigos.
     # Sem nenhum pedido, o anúncio é apagado de verdade.
     excluido_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # Quanto tempo o serviço costuma levar, em minutos (60 = 1h, 240 = meio
+    # período, 480 = dia inteiro). None = "a combinar": o tempo certo é
+    # combinado com o cliente no pedido. A agenda usa isto para não marcar
+    # dois clientes no mesmo horário quando o trabalho é longo.
+    duracao_minutos: Mapped[int | None] = mapped_column()
 
     # Chaves estrangeiras: ligam o serviço a um prestador e a uma categoria
     prestador_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
@@ -291,6 +296,11 @@ class Pedido(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     status: Mapped[StatusPedido] = mapped_column(Enum(StatusPedido), default=StatusPedido.PENDENTE)
     data_desejada: Mapped[datetime] = mapped_column(DateTime)  # quando o cliente quer o serviço
+    # Quanto tempo o pedido "segura" da agenda do profissional. Vem da duração
+    # do anúncio (congelada, como o preço) e muda quando os dois combinam outro
+    # horário ou quando o profissional avisa que vai levar mais tempo.
+    # None = "a combinar" (segura 1 hora até os dois combinarem).
+    duracao_minutos: Mapped[int | None] = mapped_column()
     endereco: Mapped[str] = mapped_column(String(255))
     observacoes: Mapped[str | None] = mapped_column(Text)
     # "Foto" do preço no momento do pedido. Se o prestador mudar o preço do serviço
@@ -312,6 +322,17 @@ class Pedido(Base):
     # None = o cliente ainda não respondeu | True = aceitou | False = recusou
     orcamento_aceito: Mapped[bool | None] = mapped_column()
     orcamento_respondido_em: Mapped[datetime | None] = mapped_column(DateTime)
+
+    # ----- Combinar o horário -----
+    # O profissional propõe outro dia/hora e quanto tempo o trabalho leva.
+    # O cliente aceita (o pedido passa a valer com ESTE horário) ou recusa.
+    # Nada muda na agenda sem os dois concordarem.
+    horario_proposto: Mapped[datetime | None] = mapped_column(DateTime)
+    duracao_proposta: Mapped[int | None] = mapped_column()
+    horario_proposto_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # None = o cliente ainda não respondeu | True = aceitou | False = recusou
+    horario_aceito: Mapped[bool | None] = mapped_column()
+    horario_respondido_em: Mapped[datetime | None] = mapped_column(DateTime)
 
     # ----- Início com código (prova de que o prestador esteve no local) -----
     # 4 números que SÓ o cliente vê. O prestador pede ao chegar e digita no app dele.
