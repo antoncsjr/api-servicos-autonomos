@@ -239,6 +239,11 @@ class Servico(Base):
     # server_default: os serviços que JÁ existem no banco ganham "ativo" na migration.
     ativo: Mapped[bool] = mapped_column(default=True, server_default=true())
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # "Excluir anúncio": se o serviço já teve pedidos, ele não pode sumir do banco
+    # (os pedidos apontam para ele). Então marcamos a data e ele some de TUDO
+    # (busca, perfil, "Meus anúncios"); só o título continua nos pedidos antigos.
+    # Sem nenhum pedido, o anúncio é apagado de verdade.
+    excluido_em: Mapped[datetime | None] = mapped_column(DateTime)
 
     # Chaves estrangeiras: ligam o serviço a um prestador e a uma categoria
     prestador_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
@@ -333,6 +338,10 @@ class Pedido(Base):
     concluido_em: Mapped[datetime | None] = mapped_column(DateTime)
     # True = concluído porque o cliente não respondeu no prazo
     concluido_automaticamente: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # "Tirar da lista" (Histórico): cada lado decide por si. O cliente tirar
+    # da lista dele não mexe na lista do prestador, e vice-versa.
+    arquivado_cliente_em: Mapped[datetime | None] = mapped_column(DateTime)
+    arquivado_prestador_em: Mapped[datetime | None] = mapped_column(DateTime)
 
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
@@ -711,11 +720,15 @@ Usuario.servicos_concluidos = column_property(
     .correlate_except(Pedido)
     .scalar_subquery()
 )
-# Oferece serviços? = tem pelo menos um serviço cadastrado (mesmo que pausado).
+# Oferece serviços? = tem pelo menos um serviço cadastrado (mesmo que pausado;
+# os excluídos não contam).
 # Calculado, e não uma coluna "tipo": é impossível ficar "prestador sem serviço"
 # ou "com serviço mas marcado como cliente". EXISTS para no primeiro que achar.
 Usuario.oferece_servicos = column_property(
-    select(Servico.id).where(Servico.prestador_id == Usuario.id).correlate_except(Servico).exists()
+    select(Servico.id)
+    .where(Servico.prestador_id == Usuario.id, Servico.excluido_em.is_(None))
+    .correlate_except(Servico)
+    .exists()
 )
 Usuario.total_avaliacoes = column_property(
     select(func.count(Avaliacao.id))
