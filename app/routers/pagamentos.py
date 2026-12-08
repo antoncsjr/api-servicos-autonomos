@@ -25,7 +25,8 @@ from app import config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.pagamentos import (
-    AvisoInvalido, ErroProvedor, aplicar_pagamento_aprovado, assinar, processar_aviso, provedor_atual, taxa_atual,
+    AvisoInvalido, ErroProvedor, aplicar_pagamento_aprovado, assinar, em_lancamento, processar_aviso, provedor_atual,
+    taxa_atual,
 )
 from app.regras_pedido import CLIENTE
 from app.routers.pedidos import buscar_pedido_do_usuario, exigir_papel, para_resposta
@@ -36,13 +37,13 @@ router = APIRouter(tags=["Pagamentos"])
 @router.get("/pagamentos/taxa", response_model=schemas.TaxaPlataforma)
 def ver_taxa():
     """Taxa atual do Home In Work. O app usa para mostrar ao prestador quanto ele recebe."""
-    percentual = taxa_atual()
-    em_lancamento = percentual == 0 and config.TAXA_LANCAMENTO_ATE is not None
+    lancamento = em_lancamento()
     return schemas.TaxaPlataforma(
-        percentual=percentual,
+        percentual=taxa_atual(),
+        minimo=config.TAXA_MINIMA,
         descricao="Descontada do valor que o prestador recebe. O cliente paga o preço anunciado.",
-        gratis_ate=config.TAXA_LANCAMENTO_ATE if em_lancamento else None,
-        percentual_depois=config.TAXA_PLATAFORMA_PERCENTUAL if em_lancamento else None,
+        lancamento_ate=config.TAXA_LANCAMENTO_ATE if lancamento else None,
+        percentual_depois=config.TAXA_PLATAFORMA_PERCENTUAL if lancamento else None,
     )
 
 
