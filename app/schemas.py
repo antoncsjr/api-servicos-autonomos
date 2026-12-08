@@ -18,8 +18,9 @@ from pydantic import (
 from app import cidades, config
 from app.senhas import problema_da_senha
 from app.models import (
-    MotivoDenuncia, PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
+    MotivoDenuncia, PontoForte, StatusPagamento, StatusPedido, StatusSaque, TipoConsentimento, UnidadePreco,
 )
+from app.carteira import normalizar_chave
 
 
 # ---------- Login ----------
@@ -494,8 +495,12 @@ class CobrancaResposta(BaseModel):
 
 
 class TaxaPlataforma(BaseModel):
-    percentual: Decimal
+    percentual: Decimal  # a taxa que vale HOJE (0 durante o lançamento)
     descricao: str
+    # Lançamento: até quando a taxa é zero, e quanto passa a ser depois
+    # (vazio = não há promoção)
+    gratis_ate: date | None = None
+    percentual_depois: Decimal | None = None
 
 
 class OrcamentoEnviar(BaseModel):
@@ -516,6 +521,48 @@ class OrcamentoEnviar(BaseModel):
 
 class OrcamentoResposta(BaseModel):
     aceitar: bool
+
+
+# ---------- Carteira ----------
+class PixDados(BaseModel):
+    """Cadastrar ou trocar a chave Pix do saque. Pede a senha: é para onde vai o dinheiro."""
+    tipo: Literal["cpf", "cnpj", "email", "telefone", "aleatoria"]
+    chave: str = Field(min_length=3, max_length=100)
+    senha: str
+
+    @model_validator(mode="after")
+    def _chave(self):
+        self.chave = normalizar_chave(self.tipo, self.chave)
+        return self
+
+
+class PixResposta(BaseModel):
+    tipo: str
+    chave_mascarada: str  # ex.: ***.456.789-** (a chave inteira nunca volta da API)
+
+
+class SaqueCriar(BaseModel):
+    valor: Decimal = Field(gt=0, max_digits=10, decimal_places=2, description="Em reais. Ex.: 150.00")
+
+
+class SaqueResposta(BaseModel):
+    id: int
+    valor: Decimal
+    status: StatusSaque
+    pix_tipo: str
+    chave_mascarada: str
+    motivo_falha: str | None
+    criado_em: datetime
+    pago_em: datetime | None
+
+
+class CarteiraResposta(BaseModel):
+    saldo_disponivel: Decimal  # pode sacar agora
+    a_receber: Decimal  # pago pelo cliente e guardado: entra no saldo quando o serviço for confirmado
+    total_sacado: Decimal
+    saque_minimo: Decimal
+    pix: PixResposta | None
+    saques: list[SaqueResposta]  # os mais recentes primeiro
 
 
 class HorarioPropor(BaseModel):
@@ -1021,6 +1068,9 @@ class ExportacaoDados(BaseModel):
     area_atendimento: AreaAtendimentoDados | None = None
     localizacao: LocalizacaoResposta | None = None
     bloqueios: list["BloqueioResposta"] = []
+    # Carteira: a chave Pix INTEIRA (o dado é da própria pessoa) e os saques
+    chave_pix: dict | None = None
+    saques: list[SaqueResposta] = []
     sessoes_ativas: int
 
 

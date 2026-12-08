@@ -17,7 +17,7 @@ from app import config
 from app.protecao import CabecalhosDeSeguranca, IpRealAtrasDoProxy, LimiteDeCorpo
 from app.registro_acesso import registrar_acesso
 from app.routers import (
-    agenda, auth, avaliacoes, categorias, cidades, email_conta, equipe, favoritos, mensagens, notificacoes, pagamentos,
+    agenda, auth, avaliacoes, carteira, categorias, cidades, email_conta, equipe, favoritos, mensagens, notificacoes, pagamentos,
     painel,
     pedidos, prestadores, privacidade, seguranca, servicos, timeline, usuarios,
 )
@@ -68,6 +68,7 @@ app.include_router(seguranca.router)
 app.include_router(favoritos.router)
 app.include_router(agenda.router)
 app.include_router(painel.router)
+app.include_router(carteira.router)
 app.include_router(equipe.router)
 
 # Deixa as fotos enviadas acessíveis em http://127.0.0.1:8000/uploads/<arquivo>

@@ -19,13 +19,14 @@ POR QUE NÃO TEM COMO BURLAR
 
 COMO TROCAR O SIMULADO POR UM DE VERDADE
 Escreva uma classe com os mesmos métodos de ProvedorSimulado (criar_cobranca,
-link_pagamento, liberar, devolver) chamando a API do Mercado Pago ou do Asaas, e registre em
+link_pagamento, liberar, devolver, transferir) chamando a API do Mercado Pago ou do Asaas, e registre em
 PROVEDORES. O resto do sistema não muda.
 """
 import hashlib
 import hmac
 import json
 import secrets
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
@@ -35,6 +36,17 @@ from app import config, models, notificacoes
 from app.security import agora_utc
 
 CENTAVOS = Decimal("0.01")
+
+
+def taxa_atual(hoje: date | None = None) -> Decimal:
+    """
+    A taxa que vale HOJE: zero durante o lançamento (até config.TAXA_LANCAMENTO_ATE),
+    depois a taxa normal.
+    """
+    hoje = hoje or date.today()
+    if config.TAXA_LANCAMENTO_ATE is not None and hoje <= config.TAXA_LANCAMENTO_ATE:
+        return Decimal("0")
+    return config.TAXA_PLATAFORMA_PERCENTUAL
 
 
 def calcular_valores(preco: Decimal, percentual: Decimal | None = None) -> tuple[Decimal, Decimal, Decimal]:
@@ -47,7 +59,7 @@ def calcular_valores(preco: Decimal, percentual: Decimal | None = None) -> tuple
     ROUND_HALF_UP = o arredondamento "da escola": 0,005 vira 0,01.
     """
     if percentual is None:
-        percentual = config.TAXA_PLATAFORMA_PERCENTUAL
+        percentual = taxa_atual()
     taxa = (preco * percentual / 100).quantize(CENTAVOS, rounding=ROUND_HALF_UP)
     return percentual, taxa, preco - taxa
 
@@ -74,7 +86,19 @@ class ProvedorSimulado:
         return f"{url_base}pagamentos/simulado/{pagamento.id_externo}"
 
     def liberar(self, pagamento: models.Pagamento) -> None:
-        """De verdade: pede ao intermediador para repassar valor_prestador ao prestador."""
+        """
+        De verdade: avisa o intermediador que este dinheiro já é do prestador.
+        Ele fica na CARTEIRA do prestador até ele pedir o saque (veja transferir).
+        """
+
+    def transferir(self, saque: models.Saque) -> tuple[str, bool]:
+        """
+        Manda o Pix do saque para a chave do prestador. Devolve (número da
+        transferência lá no intermediador, já caiu?). Nos de verdade o Pix pode
+        levar alguns segundos: aí volta False e a confirmação chega depois por
+        aviso (webhook), como no pagamento. O simulado confirma na hora.
+        """
+        return f"sim_saque_{secrets.token_urlsafe(16)}", True
 
     def devolver(self, pagamento: models.Pagamento) -> None:
         """De verdade: pede ao intermediador o estorno (Pix devolvido / cartão estornado)."""

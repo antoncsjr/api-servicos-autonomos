@@ -87,6 +87,10 @@ class Usuario(Base):
     email_confirmado_em: Mapped[datetime | None] = mapped_column(DateTime)
     # Sobe a cada troca de senha: tokens com o número antigo param de valer (security.py)
     sessao_versao: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Para onde vai o SAQUE da carteira (Pix). Só a própria pessoa vê a chave
+    # inteira; trocar exige a senha (é o alvo número 1 de quem invade uma conta).
+    pix_tipo: Mapped[str | None] = mapped_column(String(10))  # cpf, cnpj, email, telefone, aleatoria
+    pix_chave: Mapped[str | None] = mapped_column(String(100))
     areas_atendimento: Mapped[list["AreaAtendimento"]] = relationship(
         order_by="AreaAtendimento.cidade", cascade="all, delete-orphan",
     )
@@ -418,7 +422,7 @@ class StatusPagamento(str, enum.Enum):
     """Onde está o dinheiro do pedido."""
     AGUARDANDO = "aguardando"  # cobrança criada, o cliente ainda não pagou
     RETIDO = "retido"          # pago; o dinheiro fica GUARDADO, nem com o cliente nem com o prestador
-    LIBERADO = "liberado"      # pedido concluído: repassado ao prestador (já sem a taxa)
+    LIBERADO = "liberado"      # pedido concluído: vai para a CARTEIRA do prestador (já sem a taxa)
     DEVOLVIDO = "devolvido"    # pedido cancelado depois de pago: voltou para o cliente
     CANCELADO = "cancelado"    # pedido cancelado antes de pagar: a cobrança foi anulada
 
@@ -451,6 +455,36 @@ class Pagamento(Base):
     # unique: cada pedido tem no máximo UM pagamento (impossível cobrar duas vezes)
     pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), unique=True)
     pedido: Mapped[Pedido] = relationship(back_populates="pagamento")
+
+
+class StatusSaque(str, enum.Enum):
+    SOLICITADO = "solicitado"  # pedido ao intermediador, esperando a confirmação do Pix
+    PAGO = "pago"              # o Pix caiu na conta do prestador
+    FALHOU = "falhou"          # o intermediador recusou (ex.: chave errada): o valor volta para a carteira
+
+
+class Saque(Base):
+    """
+    O prestador tira dinheiro da carteira do Home In Work para a conta dele, por Pix.
+    O SALDO não é guardado em lugar nenhum: é sempre calculado (o que foi liberado
+    dos pedidos, menos os saques). Assim ele nunca fica "desatualizado" nem dá
+    para alguém mudar um número e inventar dinheiro (veja app/carteira.py).
+    """
+    __tablename__ = "saques"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    valor: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    status: Mapped[StatusSaque] = mapped_column(Enum(StatusSaque), default=StatusSaque.SOLICITADO)
+    # Cópia da chave no momento do saque: se a pessoa trocar a chave depois,
+    # o registro continua dizendo para onde ESTE dinheiro foi
+    pix_tipo: Mapped[str] = mapped_column(String(10))
+    pix_chave: Mapped[str] = mapped_column(String(100))
+    provedor: Mapped[str] = mapped_column(String(30))
+    id_externo: Mapped[str | None] = mapped_column(String(100), unique=True)
+    motivo_falha: Mapped[str | None] = mapped_column(String(200))
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    pago_em: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class Avaliacao(Base):
