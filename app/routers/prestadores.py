@@ -7,7 +7,7 @@ Perfil do prestador: a "vitrine" dele no app.
 - GET    /me/servicos       -> o prestador vê TODOS os serviços dele, inclusive os desativados
 - GET/PUT/DELETE /me/localizacao -> liga/desliga a busca "perto de mim" para o perfil
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import func, select
@@ -107,6 +107,19 @@ def perfil_do_prestador(prestador_id: int, contar: bool = True, db: Session = De
         .limit(QUANTIDADE_ULTIMAS_AVALIACOES)
     ).all()
 
+    # Desistências: pedidos que ele ACEITOU e depois cancelou (o cliente ficou sem
+    # o serviço). Recusar um pedido novo não conta: dizer "não posso" logo de
+    # cara é honesto. Só os últimos 12 meses, para um imprevisto antigo não
+    # marcar o profissional para sempre.
+    desistencias = db.scalar(
+        select(func.count(models.Pedido.id)).where(
+            models.Pedido.prestador_id == prestador.id,
+            models.Pedido.status == models.StatusPedido.CANCELADO,
+            models.Pedido.cancelado_por == "prestador",
+            models.Pedido.atualizado_em >= agora_utc() - timedelta(days=365),
+        )
+    )
+
     # Montamos a resposta juntando os dados do prestador com o que buscamos à parte
     return schemas.PerfilPrestador(
         id=prestador.id,
@@ -119,6 +132,7 @@ def perfil_do_prestador(prestador_id: int, contar: bool = True, db: Session = De
         media_avaliacoes=prestador.media_avaliacoes,
         total_avaliacoes=prestador.total_avaliacoes,
         servicos_concluidos=prestador.servicos_concluidos,
+        desistencias_12_meses=desistencias,
         pontos_fortes=contar_pontos_fortes(prestador.id, db),
         atende_em=[schemas.CidadeUF.model_construct(cidade=a.cidade, uf=a.uf) for a in prestador.areas_atendimento],
         bairros_atendidos=prestador.bairros_atendidos,

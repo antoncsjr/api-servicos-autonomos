@@ -129,6 +129,14 @@ class NotificacaoResposta(BaseModel):
     lida_em: datetime | None
 
 
+class PreferenciasDeAvisos(BaseModel):
+    """Quais avisos opcionais fazem o celular tocar (os essenciais chegam sempre)."""
+    model_config = ConfigDict(from_attributes=True)
+    push_mensagens: bool
+    push_lembretes: bool
+    push_avaliacoes: bool
+
+
 class NotificacoesNaoLidas(BaseModel):
     total: int
 
@@ -938,6 +946,8 @@ class PerfilPrestador(BaseModel):
     media_avaliacoes: float | None
     total_avaliacoes: int
     servicos_concluidos: int
+    # Pedidos aceitos e depois cancelados por ele, nos últimos 12 meses
+    desistencias_12_meses: int = 0
     pontos_fortes: list[ContagemPontoForte]  # do mais citado ao menos citado
     atende_em: list[CidadeUF] = []  # cidades EXTRAS onde também atende
     bairros_atendidos: str | None = None

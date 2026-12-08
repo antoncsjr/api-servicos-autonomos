@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-654%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-669%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -61,6 +61,8 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Fale com a gente**: perguntas frequentes e mensagem para a equipe, que responde pelo app (com aviso). Quem não consegue entrar (ex.: conta invadida) também escreve, informando um e-mail para a resposta, com limite por IP contra spam
 - **Profissional avalia o cliente**: depois de concluído, só a nota (1 a 5, sem comentário). O profissional vê a média do cliente no pedido, antes de aceitar; o cliente não vê a nota de cada pedido (só na exportação de dados)
 - **Fotos no pedido**: o cliente pode mandar até 3 fotos do problema (ao pedir ou enquanto o pedido está pendente/aceito). São privadas: só o cliente e o profissional do pedido veem, e somem quando o cliente apaga a conta
+- **Preferências de avisos**: cada pessoa escolhe se o celular toca para mensagens do chat, lembretes e respostas às avaliações. Desligar só tira o push (o aviso fica no sininho); avisos de pedido, pagamento e segurança da conta chegam sempre
+- **Desistências no perfil**: o perfil público mostra quantos pedidos o profissional aceitou e depois cancelou nos últimos 12 meses (recusar um pedido novo não conta)
 - **Disputas resolvidas pela equipe**: sem acordo, um administrador vê as provas dos dois lados
   (linha do tempo, motivo, resposta, fotos e chat) e decide liberar ou devolver o pagamento, com justificativa
 - **Denunciar e bloquear**: denúncias com motivo e descrição vão só para a equipe (o denunciado nunca sabe
@@ -407,6 +409,18 @@ alembic current
 ```
 
 Para usar outro banco (ex.: PostgreSQL), defina a variável de ambiente `DATABASE_URL`.
+
+## Backup
+
+```powershell
+python -m app.backup              # cria backups/homeinwork-AAAA-MM-DD_HHMMSS.zip
+python -m app.backup --manter 30  # quantas cópias guardar (padrão: 14, apaga as mais velhas)
+```
+
+O .zip tem o banco (copiado com segurança mesmo com a API rodando) e as pastas `uploads/` e `privado/`.
+Ele tem **todos os dados pessoais**: guarde num lugar só seu, nunca em pasta pública ou no Git
+(a pasta `backups/` já está no `.gitignore`). Para rodar todo dia, use o Agendador de Tarefas do
+Windows (instruções em [app/backup.py](app/backup.py)). No PostgreSQL, use `pg_dump`.
 
 ## Testes
 
