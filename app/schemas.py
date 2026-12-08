@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 
 from app import cidades, config
 from app.models import (
-    PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
+    MotivoDenuncia, PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
 )
 
 
@@ -600,6 +600,59 @@ class DecisaoDisputa(BaseModel):
         return valor
 
 
+# ---------- Denúncias e bloqueios ----------
+class DenunciaCriar(BaseModel):
+    motivo: MotivoDenuncia
+    descricao: str = Field(max_length=2000, description="O que aconteceu (mínimo 20 caracteres)")
+    pedido_id: int | None = Field(None, description="Opcional: o pedido em que aconteceu")
+
+    @field_validator("descricao")
+    @classmethod
+    def descricao_explicada(cls, valor: str) -> str:
+        valor = " ".join(valor.split())
+        if len(valor) < config.DENUNCIA_MINIMA:
+            raise ValueError(f"Conte o que aconteceu (mínimo {config.DENUNCIA_MINIMA} caracteres)")
+        return valor
+
+
+class DenunciaFeita(BaseModel):
+    """O que QUEM DENUNCIOU vê (inclusive na exportação de dados)."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    denunciado_id: int
+    pedido_id: int | None
+    motivo: MotivoDenuncia
+    descricao: str
+    criada_em: datetime
+    analisada_em: datetime | None
+
+
+class PessoaNaDenuncia(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    nome: str
+
+
+class DenunciaParaEquipe(DenunciaFeita):
+    """A equipe vê também quem denunciou, quem foi denunciado e as anotações."""
+    autor: PessoaNaDenuncia
+    denunciado: PessoaNaDenuncia
+    observacao_equipe: str | None
+    # Quantas denúncias essa pessoa já recebeu no total: ajuda a ver um padrão
+    denuncias_contra_essa_pessoa: int = 0
+
+
+class AnaliseDenuncia(BaseModel):
+    observacao: str = Field(min_length=5, max_length=2000, description="O que a equipe fez ou concluiu")
+
+
+class BloqueioResposta(BaseModel):
+    usuario_id: int
+    nome: str
+    bloqueado_em: datetime
+
+
 # ---------- Chat do pedido ----------
 LIMITE_MENSAGEM = 2000
 
@@ -653,6 +706,10 @@ class ExportacaoDados(BaseModel):
     avisos_recebidos: list[NotificacaoResposta] = []
     # Quantos celulares recebem push (o endereço em si é técnico e não ajuda a pessoa)
     celulares_com_notificacao: int = 0
+    # Denúncias que a PESSOA fez e quem ela bloqueou. As denúncias CONTRA ela não
+    # entram: revelariam quem denunciou e o colocariam em risco (segurança de terceiros).
+    denuncias_feitas: list["DenunciaFeita"] = []
+    bloqueios: list["BloqueioResposta"] = []
     sessoes_ativas: int
 
 
@@ -671,3 +728,4 @@ class InformacoesPrivacidade(BaseModel):
 PedidoResposta.model_rebuild()
 CobrancaResposta.model_rebuild()
 DisputaDetalhe.model_rebuild()
+ExportacaoDados.model_rebuild()

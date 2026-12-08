@@ -474,6 +474,61 @@ class AparelhoPush(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class MotivoDenuncia(str, enum.Enum):
+    """Lista FECHADA (como os pontos fortes): a equipe consegue contar e priorizar."""
+    GOLPE = "golpe"                                    # cobrou por fora, sumiu com o dinheiro...
+    ASSEDIO = "assedio"                                # mensagens ou atitudes de assédio
+    COMPORTAMENTO_PERIGOSO = "comportamento_perigoso"  # ameaça, violência
+    DISCRIMINACAO = "discriminacao"
+    PERFIL_FALSO = "perfil_falso"
+    OUTRO = "outro"
+
+
+class Denuncia(Base):
+    """
+    Alguém avisa a equipe sobre outra pessoa. Num app que manda gente para a
+    casa dos outros, isso é questão de SEGURANÇA.
+
+    Sigilo: o denunciado NUNCA fica sabendo quem denunciou (nem que foi
+    denunciado): isso protege quem denuncia de retaliação.
+    """
+    __tablename__ = "denuncias"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    autor_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    denunciado_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    # Opcional: o pedido em que aconteceu (ajuda a equipe a achar as provas)
+    pedido_id: Mapped[int | None] = mapped_column(ForeignKey("pedidos.id"))
+    motivo: Mapped[MotivoDenuncia] = mapped_column(Enum(MotivoDenuncia))
+    descricao: Mapped[str] = mapped_column(Text)
+    criada_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # Preenchidos quando a equipe analisa
+    analisada_em: Mapped[datetime | None] = mapped_column(DateTime)
+    analisada_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    observacao_equipe: Mapped[str | None] = mapped_column(Text)
+
+    autor: Mapped[Usuario] = relationship(foreign_keys=[autor_id])
+    denunciado: Mapped[Usuario] = relationship(foreign_keys=[denunciado_id])
+
+
+class Bloqueio(Base):
+    """
+    "Não quero mais contato com esta pessoa." Vale para os DOIS lados: nenhum
+    dos dois consegue fazer pedido ao outro nem mandar mensagem.
+    A pessoa bloqueada não é avisada (como no WhatsApp).
+    """
+    __tablename__ = "bloqueios"
+    # A mesma pessoa não bloqueia a mesma outra duas vezes
+    __table_args__ = (UniqueConstraint("quem_bloqueou_id", "bloqueado_id", name="bloqueio_unico"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quem_bloqueou_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    bloqueado_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    bloqueado: Mapped[Usuario] = relationship(foreign_keys=[bloqueado_id])
+
+
 # ---------------------------------------------------------------------------
 # Média e total de avaliações do prestador, calculados PELO BANCO.
 #
