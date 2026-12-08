@@ -1,5 +1,5 @@
 """
-Autenticação: login, renovação do acesso (refresh) e logout.
+Autenticação: login, renovação do acesso (refresh), logout e "esqueci minha senha".
 
 Como o app de celular usa:
   1. Login (e-mail + senha) -> recebe access_token (30 min) + refresh_token (30 dias).
@@ -16,6 +16,8 @@ cancelamos TODAS as sessões do usuário, por segurança.
 Usamos o OAuth2PasswordRequestForm no login, que é o formato padrão (OAuth2).
 Por causa desse padrão, o campo se chama "username", mas nele vai o E-MAIL.
 """
+import hmac
+import secrets
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -23,8 +25,9 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from app import config, limite, models, schemas
+from app import config, limite, models, notificacoes, schemas
 from app.database import get_db
+from app.email import enviar_email
 from app.dependencias import get_usuario_atual
 from app.security import (
     agora_utc, criar_token_acesso, gerar_hash_senha, gerar_refresh_token, hash_refresh_token,
@@ -170,4 +173,116 @@ def trocar_senha(
     # receber). O app registra ESTE celular de novo logo depois de trocar a senha.
     db.execute(delete(models.AparelhoPush).where(models.AparelhoPush.usuario_id == usuario.id))
     db.commit()  # grava a senha nova e a limpeza das sessões juntas
+    return emitir_tokens(usuario.id, db)
+
+
+# ---------- Esqueci minha senha ----------
+MENSAGEM_CODIGO_ENVIADO = (
+    "Se este e-mail tiver conta no Home In Work, enviamos um código de 6 números. "
+    "Ele vale por 15 minutos."
+)
+ERRO_CODIGO = HTTPException(status.HTTP_400_BAD_REQUEST, "Código inválido ou vencido. Peça um novo.")
+
+
+def hash_codigo(usuario_id: int, codigo: str) -> str:
+    """
+    Por que HMAC com a SECRET_KEY, e não um hash simples?
+    Só existem 1 milhão de códigos de 6 dígitos: quem roubasse o banco testaria
+    todos em 1 segundo e acharia o código. Com a SECRET_KEY na receita, sem a
+    chave não dá para testar nada. O id do usuário entra para que o mesmo código
+    em duas contas gere hashes diferentes.
+    """
+    return hmac.new(config.SECRET_KEY.encode(), f"{usuario_id}:{codigo}".encode(), "sha256").hexdigest()
+
+
+def apagar_sessoes_e_aparelhos(usuario_id: int, db: Session) -> None:
+    """Derruba todas as sessões e para de mandar push para os celulares antigos."""
+    db.execute(delete(models.RefreshToken).where(models.RefreshToken.usuario_id == usuario_id))
+    db.execute(delete(models.AparelhoPush).where(models.AparelhoPush.usuario_id == usuario_id))
+
+
+@router.post("/esqueci-senha", status_code=status.HTTP_202_ACCEPTED)
+def esqueci_senha(dados: schemas.EsqueciSenha, request: Request, db: Session = Depends(get_db)):
+    """
+    Manda um código de 6 números para o e-mail da conta.
+
+    A resposta é SEMPRE a mesma, exista ou não a conta: senão, qualquer um
+    descobriria quem tem cadastro digitando e-mails aqui.
+    """
+    limite.consumir("recuperacao-email", dados.email, limite.RECUPERACAO_POR_EMAIL)
+    limite.consumir("recuperacao-ip", limite.ip_de(request), limite.RECUPERACAO_POR_IP)
+
+    usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == dados.email))
+    if usuario and usuario.anonimizado_em is None:
+        # Pediu de novo? Os códigos antigos param de valer: só o último funciona
+        db.execute(
+            update(models.RecuperacaoSenha)
+            .where(models.RecuperacaoSenha.usuario_id == usuario.id, models.RecuperacaoSenha.usado_em.is_(None))
+            .values(usado_em=agora_utc())
+        )
+        codigo = f"{secrets.randbelow(1_000_000):06d}"  # secrets: sorteio seguro, de 000000 a 999999
+        db.add(models.RecuperacaoSenha(
+            usuario_id=usuario.id,
+            codigo_hash=hash_codigo(usuario.id, codigo),
+            expira_em=agora_utc() + timedelta(minutes=config.MINUTOS_VALIDADE_CODIGO_SENHA),
+        ))
+        db.commit()
+        enviar_email(
+            usuario.email,
+            "Seu código para criar uma senha nova",
+            f"Olá, {notificacoes.primeiro_nome(usuario)}!\n\n"
+            f"Seu código é: {codigo}\n\n"
+            f"Ele vale por {config.MINUTOS_VALIDADE_CODIGO_SENHA} minutos. "
+            "Se não foi você que pediu, ignore este e-mail: sua senha continua a mesma.",
+        )
+    return {"mensagem": MENSAGEM_CODIGO_ENVIADO}
+
+
+@router.post("/redefinir-senha", response_model=schemas.Token)
+def redefinir_senha(dados: schemas.RedefinirSenha, db: Session = Depends(get_db)):
+    """
+    Confere o código e troca a senha. Como na troca de senha logado, TODAS as
+    sessões caem (se alguém estava na conta, sai). A resposta já traz os tokens:
+    a pessoa entra direto, sem precisar digitar a senha nova de novo.
+    """
+    limite.verificar("codigo-senha", dados.email, limite.CODIGO_RECUPERACAO_POR_EMAIL)
+    usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == dados.email))
+    pedido = None
+    if usuario:
+        pedido = db.scalar(
+            select(models.RecuperacaoSenha)
+            .where(
+                models.RecuperacaoSenha.usuario_id == usuario.id,
+                models.RecuperacaoSenha.usado_em.is_(None),
+                models.RecuperacaoSenha.expira_em > agora_utc(),
+            )
+            .order_by(models.RecuperacaoSenha.id.desc())
+            .limit(1)
+        )
+    if pedido is None:
+        limite.registrar("codigo-senha", dados.email, limite.CODIGO_RECUPERACAO_POR_EMAIL)
+        raise ERRO_CODIGO
+
+    # compare_digest: compara sem "vazar" pelo tempo de resposta quantos caracteres bateram
+    if not hmac.compare_digest(pedido.codigo_hash, hash_codigo(usuario.id, dados.codigo)):
+        limite.registrar("codigo-senha", dados.email, limite.CODIGO_RECUPERACAO_POR_EMAIL)
+        pedido.tentativas += 1
+        if pedido.tentativas >= config.TENTATIVAS_CODIGO_SENHA:
+            pedido.usado_em = agora_utc()  # chutes demais: este código morre
+        db.commit()
+        raise ERRO_CODIGO
+
+    pedido.usado_em = agora_utc()
+    usuario.senha_hash = gerar_hash_senha(dados.nova_senha)
+    db.commit()
+    limite.zerar("codigo-senha", dados.email)
+    limite.zerar("login-email", dados.email)  # quem errou a senha antes pode entrar agora
+
+    # Aviso de segurança nos celulares de ANTES (e salvo no app). Sem dados pessoais.
+    notificacoes.avisar(
+        db, usuario, "senha_redefinida", "Sua senha foi alterada",
+        "Se não foi você, fale com a gente pelo app agora mesmo.",
+    )
+    apagar_sessoes_e_aparelhos(usuario.id, db)
+    db.commit()
     return emitir_tokens(usuario.id, db)
