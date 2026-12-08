@@ -89,7 +89,7 @@ def test_dias_que_ja_passaram_nao_sao_guardados(client, prestador_logado):
 
 def test_sem_agenda_qualquer_horario(client, servico, cliente_logado):
     _, headers = cliente_logado
-    assert livres(client, servico) == {"tem_agenda": False, "dias": []}
+    assert livres(client, servico) == {"tem_agenda": False, "dias": [], "reservados": []}
     assert pedir(client, servico["id"], headers, as_(AMANHA, 21)).status_code == 201
 
 
@@ -182,7 +182,7 @@ def test_agenda_ligada_sem_dias_nao_aceita_pedido(client, servico, prestador_log
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
     salvar(client, headers_prestador, dias=[])
-    assert livres(client, servico) == {"tem_agenda": True, "dias": []}
+    assert livres(client, servico) == {"tem_agenda": True, "dias": [], "reservados": []}
     assert pedir(client, servico["id"], headers_cliente, as_(AMANHA, 9)).status_code == 409
 
 
