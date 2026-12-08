@@ -616,23 +616,22 @@ class AreaAtendimento(Base):
 
 class HorarioAtendimento(Base):
     """
-    Uma faixa da agenda semanal do profissional. Ex.: segunda das 8h às 12h.
-    Pode ter mais de uma faixa no mesmo dia (8h-12h e 14h-18h, com almoço no meio).
+    O HORÁRIO do profissional, igual em todos os dias que ele marcou no calendário.
+    Pode ter mais de uma faixa (8h-12h e 13h-18h, com almoço no meio).
     Horas inteiras: o cliente escolhe "às 9h", "às 10h"... (como no app).
     """
     __tablename__ = "horarios_atendimento"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
-    dia_semana: Mapped[int] = mapped_column()  # 0 = segunda ... 6 = domingo (como o Python)
     hora_inicio: Mapped[int] = mapped_column()  # 8 = a partir das 8h
     hora_fim: Mapped[int] = mapped_column()  # 12 = o último horário é 11h (termina às 12h)
 
 
-class Folga(Base):
-    """Um dia em que o profissional NÃO atende (feriado, viagem, consulta...)."""
-    __tablename__ = "folgas"
-    __table_args__ = (UniqueConstraint("usuario_id", "data", name="folga_unica"),)
+class DiaAtendimento(Base):
+    """Um dia que o profissional marcou no calendário: "neste dia eu atendo"."""
+    __tablename__ = "dias_atendimento"
+    __table_args__ = (UniqueConstraint("usuario_id", "data", name="dia_atendimento_unico"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
