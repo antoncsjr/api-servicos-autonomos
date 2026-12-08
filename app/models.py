@@ -68,12 +68,22 @@ class Usuario(Base):
     # administrador pela API: só por um comando rodado no servidor
     # (python -m app.equipe promover <email>). Assim ninguém se "autopromove".
     eh_admin: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Selo de PERFIL VERIFICADO: a equipe conferiu a identidade do profissional
+    # (documento com foto, por fora do app). Quando e quem verificou ficam
+    # registrados; vazio = não verificado. Só a equipe marca (rota /admin).
+    verificado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    verificado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     # Onde o profissional atende, em texto livre e curto. Ex.: "Zona Norte e Centro".
     # As CIDADES ficam na tabela areas_atendimento (padronizadas, para a busca achar).
     bairros_atendidos: Mapped[str | None] = mapped_column(String(200))
     areas_atendimento: Mapped[list["AreaAtendimento"]] = relationship(
         order_by="AreaAtendimento.cidade", cascade="all, delete-orphan",
     )
+
+    @property
+    def verificado(self) -> bool:
+        """True = mostra o selo. Os schemas leem isto como se fosse um campo."""
+        return self.verificado_em is not None
 
     # Lista de serviços desse usuário (só faz sentido para prestadores)
     servicos: Mapped[list["Servico"]] = relationship(

@@ -119,6 +119,7 @@ def perfil_do_prestador(prestador_id: int, contar: bool = True, db: Session = De
         pontos_fortes=contar_pontos_fortes(prestador.id, db),
         atende_em=[schemas.CidadeUF.model_construct(cidade=a.cidade, uf=a.uf) for a in prestador.areas_atendimento],
         bairros_atendidos=prestador.bairros_atendidos,
+        verificado=prestador.verificado,
         servicos=[schemas.ServicoNoPerfil.model_validate(s) for s in servicos_ativos],
         ultimas_avaliacoes=[schemas.AvaliacaoResposta.model_validate(a) for a in ultimas_avaliacoes],
     )
