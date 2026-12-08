@@ -13,11 +13,18 @@ from pathlib import Path
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from app import config
 from app.registro_acesso import registrar_acesso
 from app.routers import (
     auth, avaliacoes, categorias, cidades, equipe, mensagens, notificacoes, pagamentos, pedidos, prestadores,
     privacidade, seguranca, servicos, timeline, usuarios,
 )
+
+# Em produção, chaves de exemplo = a API nem liga (melhor parar aqui do que
+# ficar no ar aberta). Mensagem clara dizendo o que falta configurar.
+_problemas = config.problemas_de_producao()
+if _problemas:
+    raise RuntimeError("A API não pode ligar em produção:\n- " + "\n- ".join(_problemas))
 
 app = FastAPI(
     # Dependência GLOBAL: roda em todas as rotas (Marco Civil, art. 15)
@@ -27,7 +34,7 @@ app = FastAPI(
         "API do app **Home In Work**: conecta clientes a prestadores de serviço autônomos.\n\n"
         "Construída seguindo a LGPD (Lei nº 13.709/2018). Veja `GET /privacidade`."
     ),
-    version="0.20.0",
+    version="0.21.0",
 )
 
 app.include_router(auth.router)
