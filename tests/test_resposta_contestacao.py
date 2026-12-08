@@ -100,6 +100,12 @@ def test_excluir_conta_do_prestador_apaga_so_as_fotos_dele(client, db, em_disput
     _, h_prestador = prestador_logado
     responder(client, em_disputa["id"], h_prestador, fotos=1)
     mudar_status(client, em_disputa["id"], "concluido", cliente_logado[1])  # acordo: o cliente confirmou
+    # Com dinheiro na carteira a conta não pode ser excluída: o prestador saca tudo antes
+    client.put("/me/carteira/pix", json={"tipo": "cpf", "chave": "529.982.247-25", "senha": "Chave-Teste-2026"},
+               headers=h_prestador)
+    saldo = client.get("/me/carteira", headers=h_prestador).json()["saldo_disponivel"]
+    if float(saldo) > 0:
+        assert client.post("/me/saques", json={"valor": saldo}, headers=h_prestador).status_code == 201
     assert client.post("/me/excluir-conta", json={"senha": "Chave-Teste-2026"}, headers=h_prestador).status_code == 204
     lados = [f.lado for f in db.query(models.FotoContestacao).all()]
     assert lados == ["cliente", "cliente"]  # as provas da cliente continuam (são dela)
