@@ -47,6 +47,11 @@ DIAS_GUARDA_REGISTROS_ACESSO = 186
 # ou contestar. Passou do prazo sem resposta: o pedido é concluído sozinho
 # (protege o prestador de um cliente que some para não liberar o pagamento).
 HORAS_PARA_CONFIRMAR = int(os.getenv("HORAS_PARA_CONFIRMAR", "48"))
+# "Tirar da lista": o pedido terminado vai para o Histórico da pessoa e fica
+# lá por este número de dias. Depois some do app (só para ela). O registro
+# continua guardado no servidor: é prova para os dois lados (pagamento,
+# avaliação, disputa) e o outro lado do pedido ainda pode precisar dele.
+DIAS_NO_HISTORICO = 14
 # Errou o código de início este número de vezes: um código NOVO é gerado
 # (impede alguém de "chutar" os 10.000 códigos possíveis até acertar)
 TENTATIVAS_CODIGO_INICIO = 5

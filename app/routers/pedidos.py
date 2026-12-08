@@ -73,11 +73,20 @@ def para_resposta(pedido: models.Pedido, usuario: models.Usuario) -> schemas.Ped
     """
     Monta a resposta do pedido PARA ESTA PESSOA. A diferença: o código de início
     só vai para o cliente, e só depois que ele pagou. Para o prestador, sempre vazio.
+    E "arquivado_em" é o DESTA pessoa (cada lado tem o seu Histórico).
     """
     resposta = schemas.PedidoResposta.model_validate(pedido)
     if usuario.id != pedido.cliente_id or not esta_pago(pedido):
         resposta.codigo_inicio = None
+    resposta.arquivado_em = (
+        pedido.arquivado_cliente_em if usuario.id == pedido.cliente_id else pedido.arquivado_prestador_em
+    )
     return resposta
+
+
+# Só pedido TERMINADO pode sair da lista: um pedido em andamento precisa
+# continuar à vista, senão a pessoa esquece de responder ou de comparecer.
+STATUS_TERMINADOS = (models.StatusPedido.CONCLUIDO, models.StatusPedido.RECUSADO, models.StatusPedido.CANCELADO)
 
 
 def buscar_pedido_do_usuario(pedido_id: int, usuario: models.Usuario, db: Session) -> models.Pedido:
@@ -155,18 +164,33 @@ def criar_pedido(
 @router.get("", response_model=list[schemas.PedidoResposta])
 def listar_meus_pedidos(
     status_pedido: models.StatusPedido | None = None,
+    historico: bool = False,
     usuario: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     """
-    Todos os pedidos da pessoa: os que ela FEZ e os que ela RECEBEU (o app
+    Os pedidos da pessoa: os que ela FEZ e os que ela RECEBEU (o app
     separa em "Contratei" e "Recebi" olhando quem é o cliente de cada um).
     Filtro opcional por status: /pedidos?status_pedido=pendente
+
+    Sem "historico": a lista normal, sem os que a pessoa tirou da lista.
+    Com ?historico=true: só os que ela tirou da lista nos últimos
+    DIAS_NO_HISTORICO dias (os mais velhos já não aparecem no app).
     """
     concluir_prazos_vencidos(db)
-    consulta = select(models.Pedido).where(
-        or_(models.Pedido.cliente_id == usuario.id, models.Pedido.prestador_id == usuario.id)
-    )
+    como_cliente = models.Pedido.cliente_id == usuario.id
+    como_prestador = models.Pedido.prestador_id == usuario.id
+    if historico:
+        desde = agora_utc() - timedelta(days=config.DIAS_NO_HISTORICO)
+        consulta = select(models.Pedido).where(or_(
+            como_cliente & (models.Pedido.arquivado_cliente_em >= desde),
+            como_prestador & (models.Pedido.arquivado_prestador_em >= desde),
+        ))
+    else:
+        consulta = select(models.Pedido).where(or_(
+            como_cliente & models.Pedido.arquivado_cliente_em.is_(None),
+            como_prestador & models.Pedido.arquivado_prestador_em.is_(None),
+        ))
     if status_pedido:
         consulta = consulta.where(models.Pedido.status == status_pedido)
     pedidos = db.scalars(consulta.order_by(models.Pedido.criado_em.desc())).all()
@@ -180,6 +204,49 @@ def ver_pedido(
     db: Session = Depends(get_db),
 ):
     return para_resposta(buscar_pedido_do_usuario(pedido_id, usuario, db), usuario)
+
+
+@router.post("/{pedido_id}/arquivar", response_model=schemas.PedidoResposta)
+def arquivar_pedido(
+    pedido_id: int,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    "Tirar da lista": o pedido terminado sai da aba Serviços e vai para o
+    Histórico DESTA pessoa (o outro lado não é afetado). Fica no Histórico por
+    DIAS_NO_HISTORICO dias e depois some do app. Nada é apagado do servidor.
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)
+    if pedido.status not in STATUS_TERMINADOS:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Só dá para tirar da lista um pedido concluído, recusado ou cancelado."
+        )
+    agora = agora_utc()
+    if usuario.id == pedido.cliente_id:
+        pedido.arquivado_cliente_em = pedido.arquivado_cliente_em or agora
+    else:
+        pedido.arquivado_prestador_em = pedido.arquivado_prestador_em or agora
+    db.commit()
+    db.refresh(pedido)
+    return para_resposta(pedido, usuario)
+
+
+@router.post("/{pedido_id}/desarquivar", response_model=schemas.PedidoResposta)
+def desarquivar_pedido(
+    pedido_id: int,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """Tirou da lista sem querer: devolve o pedido para a lista normal."""
+    pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)
+    if usuario.id == pedido.cliente_id:
+        pedido.arquivado_cliente_em = None
+    else:
+        pedido.arquivado_prestador_em = None
+    db.commit()
+    db.refresh(pedido)
+    return para_resposta(pedido, usuario)
 
 
 @router.patch("/{pedido_id}/status", response_model=schemas.PedidoResposta)
