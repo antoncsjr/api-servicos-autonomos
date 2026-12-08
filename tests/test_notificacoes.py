@@ -7,7 +7,10 @@ Avisos (sininho) e push:
 - o texto do aviso nunca leva o conteúdo do chat nem o endereço (privacidade).
 """
 from app import notificacoes
-from tests.conftest import contestar, levar_ate_em_andamento, mudar_status, pagar
+from tests.conftest import AMANHA, contestar, levar_ate_em_andamento, mudar_status, pagar
+
+# Outro horário da agenda aberta (o pedido do fixture já ocupa amanhã às 10h)
+AMANHA_14H = AMANHA.replace("T10:00:00", "T14:00:00")
 
 TOKEN_ANA = "ExponentPushToken[celular-da-ana]"
 TOKEN_JOAO = "ExponentPushToken[celular-do-joao]"
@@ -107,7 +110,7 @@ def test_contar_e_marcar_todos_como_lidos(client, pedido, prestador_logado):
 def test_marcar_lidos_so_de_um_pedido(client, servico, pedido, prestador_logado, cliente_logado):
     _, headers = prestador_logado
     client.post("/pedidos", headers=cliente_logado[1], json={
-        "servico_id": servico["id"], "data_desejada": "2099-01-01T10:00:00", "endereco": "Rua B, 2",
+        "servico_id": servico["id"], "data_desejada": AMANHA_14H, "endereco": "Rua B, 2",
     })
     assert nao_lidos(client, headers) == 2
     client.post("/me/notificacoes/lidas", json={"pedido_id": pedido["id"]}, headers=headers)
@@ -140,7 +143,7 @@ def test_push_vai_so_para_o_celular_de_quem_recebe(client, servico, prestador_lo
     client.put("/me/aparelhos", json={"token": TOKEN_JOAO}, headers=prestador_logado[1])
     client.put("/me/aparelhos", json={"token": TOKEN_ANA}, headers=cliente_logado[1])
     resposta = client.post("/pedidos", headers=cliente_logado[1], json={
-        "servico_id": servico["id"], "data_desejada": "2099-01-01T10:00:00", "endereco": "Rua das Flores, 123",
+        "servico_id": servico["id"], "data_desejada": AMANHA_14H, "endereco": "Rua das Flores, 123",
     }).json()
     assert len(pushes_enviados) == 1
     push = pushes_enviados[0]

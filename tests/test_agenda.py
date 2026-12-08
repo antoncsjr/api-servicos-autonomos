@@ -87,10 +87,13 @@ def test_dias_que_ja_passaram_nao_sao_guardados(client, prestador_logado):
     assert datas == [str(AMANHA)]
 
 
-def test_sem_agenda_qualquer_horario(client, servico, cliente_logado):
+def test_sem_agenda_nenhum_horario(client, servico, prestador_logado, cliente_logado):
+    # Sem agenda montada o profissional não recebe pedidos (o app avisa ele)
+    _, headers_prestador = prestador_logado
     _, headers = cliente_logado
-    assert livres(client, servico) == {"tem_agenda": False, "dias": [], "reservados": []}
-    assert pedir(client, servico["id"], headers, as_(AMANHA, 21)).status_code == 201
+    salvar(client, headers_prestador, padrao=None, dias=[])
+    assert livres(client, servico) == {"tem_agenda": False, "dias": []}
+    assert pedir(client, servico["id"], headers, as_(AMANHA, 9)).status_code == 409
 
 
 def test_cada_dia_com_o_seu_horario(client, servico, prestador_logado):
@@ -170,11 +173,12 @@ def test_fora_do_horario_e_fora_da_grade(client, servico, prestador_logado, clie
 
 
 def test_desligar_a_agenda(client, servico, prestador_logado, cliente_logado):
+    # Agenda desligada = o profissional não está atendendo: ninguém consegue pedir
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
     salvar(client, headers_prestador)
     salvar(client, headers_prestador, padrao=None, dias=[])
-    assert pedir(client, servico["id"], headers_cliente, as_(AMANHA, 21)).status_code == 201
+    assert pedir(client, servico["id"], headers_cliente, as_(AMANHA, 9)).status_code == 409
 
 
 def test_agenda_ligada_sem_dias_nao_aceita_pedido(client, servico, prestador_logado, cliente_logado):
@@ -182,7 +186,7 @@ def test_agenda_ligada_sem_dias_nao_aceita_pedido(client, servico, prestador_log
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
     salvar(client, headers_prestador, dias=[])
-    assert livres(client, servico) == {"tem_agenda": True, "dias": [], "reservados": []}
+    assert livres(client, servico) == {"tem_agenda": True, "dias": []}
     assert pedir(client, servico["id"], headers_cliente, as_(AMANHA, 9)).status_code == 409
 
 
