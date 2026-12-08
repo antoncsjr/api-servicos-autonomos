@@ -82,6 +82,11 @@ class Usuario(Base):
     latitude: Mapped[float | None] = mapped_column(Float)
     longitude: Mapped[float | None] = mapped_column(Float)
     localizacao_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # Quando a pessoa provou que o e-mail é dela (digitou o código que mandamos).
+    # Vazio = ainda não confirmou. Contas antigas foram marcadas como confirmadas.
+    email_confirmado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # Sobe a cada troca de senha: tokens com o número antigo param de valer (security.py)
+    sessao_versao: Mapped[int] = mapped_column(default=0, server_default="0")
     areas_atendimento: Mapped[list["AreaAtendimento"]] = relationship(
         order_by="AreaAtendimento.cidade", cascade="all, delete-orphan",
     )
@@ -96,6 +101,10 @@ class Usuario(Base):
         back_populates="prestador", cascade="all, delete-orphan"
     )
     consentimentos: Mapped[list["Consentimento"]] = relationship(back_populates="usuario")
+
+    @property
+    def email_confirmado(self) -> bool:
+        return self.email_confirmado_em is not None
 
     @property
     def cadastro_completo(self) -> bool:
@@ -180,6 +189,25 @@ class RecuperacaoSenha(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    codigo_hash: Mapped[str] = mapped_column(String(64))
+    expira_em: Mapped[datetime] = mapped_column(DateTime)
+    tentativas: Mapped[int] = mapped_column(default=0, server_default="0")
+    usado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class CodigoEmail(Base):
+    """
+    Código de 6 dígitos mandado para um e-mail, para provar que ele é da pessoa:
+    - confirmar o e-mail do cadastro (email = o e-mail atual da conta);
+    - trocar de e-mail (email = o NOVO e-mail; só vira o e-mail da conta depois do código).
+    Mesmas regras do "esqueci a senha": só o hash, vale pouco tempo, poucos chutes, uso único.
+    """
+    __tablename__ = "codigos_email"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    email: Mapped[str] = mapped_column(String(255))
     codigo_hash: Mapped[str] = mapped_column(String(64))
     expira_em: Mapped[datetime] = mapped_column(DateTime)
     tentativas: Mapped[int] = mapped_column(default=0, server_default="0")

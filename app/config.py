@@ -25,6 +25,8 @@ DIAS_EXPIRACAO_REFRESH = int(os.getenv("DIAS_EXPIRACAO_REFRESH", "30"))
 # ---------- Esqueci minha senha ----------
 MINUTOS_VALIDADE_CODIGO_SENHA = 15
 TENTATIVAS_CODIGO_SENHA = 5  # errou 5 vezes: o código morre e é preciso pedir outro
+# Código para confirmar um e-mail (cadastro ou troca de e-mail)
+MINUTOS_VALIDADE_CODIGO_EMAIL = 30
 # Como o e-mail sai: "terminal" = só aparece no terminal da API (para estudar, sem
 # conta em serviço de e-mail). Antes de lançar: um serviço como Resend ou Amazon SES.
 EMAIL_MODO = os.getenv("EMAIL_MODO", "terminal")
@@ -82,6 +84,16 @@ EXPO_ACCESS_TOKEN = os.getenv("EXPO_ACCESS_TOKEN", "")
 # Contato do Encarregado de Dados (art. 41). Troque pelo e-mail real antes de lançar.
 CONTATO_ENCARREGADO = os.getenv("CONTATO_ENCARREGADO", "privacidade@homeinwork.com.br")
 
+# ---------- Proxy (servidor na frente da API) ----------
+# IPs ou redes dos proxies SEUS (nginx, balanceador...), separados por vírgula.
+# Só deles a API aceita o cabeçalho X-Forwarded-For com o IP real do cliente.
+# Sem proxy (API direto na internet): "nenhum". Veja app/protecao.py.
+_PROXIES = os.getenv("PROXIES_CONFIAVEIS")
+# Endereço público da API (ex.: https://api.homeinwork.com.br/), usado nos links
+# que a API monta. Vazio = usa o endereço da própria requisição (desenvolvimento).
+URL_PUBLICA_API = os.getenv("URL_PUBLICA_API", "")
+PROXIES_CONFIAVEIS = [] if not _PROXIES or _PROXIES.strip().lower() == "nenhum" else _PROXIES.split(",")
+
 
 # ---------- Trava de produção ----------
 SECRET_KEY_EXEMPLO = "chave-de-desenvolvimento-troque-em-producao"
@@ -106,4 +118,7 @@ def problemas_de_producao() -> list[str]:
         problemas.append("PROVEDOR_PAGAMENTO ainda é o simulado (pagamento de mentira)")
     if EMAIL_MODO == "terminal":
         problemas.append("EMAIL_MODO ainda é \"terminal\" (os e-mails não sairiam de verdade)")
+    if _PROXIES is None:
+        # Esquecer disto faria o registro do Marco Civil guardar o IP do proxy, não o do cliente
+        problemas.append("PROXIES_CONFIAVEIS não configurado (IPs do seu proxy, ou \"nenhum\")")
     return problemas

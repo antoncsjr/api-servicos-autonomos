@@ -74,7 +74,9 @@ def pagar_pedido(
         db.commit()
         db.refresh(pedido)
 
-    link = provedor.link_pagamento(pagamento, str(request.base_url))
+    # Endereço público FIXO quando configurado: o request.base_url vem do cabeçalho
+    # "Host", que quem chama pode inventar (e o link apontaria para outro site)
+    link = provedor.link_pagamento(pagamento, config.URL_PUBLICA_API or str(request.base_url))
     return schemas.CobrancaResposta(link_pagamento=link, pedido=para_resposta(pedido, cliente))
 
 

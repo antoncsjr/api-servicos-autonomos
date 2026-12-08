@@ -187,7 +187,7 @@ def test_token_invalido_e_recusado(client, prestador_logado):
 def test_trocar_senha_desliga_os_celulares(client, prestador_logado, db):
     client.put("/me/aparelhos", json={"token": TOKEN_JOAO}, headers=prestador_logado[1])
     resposta = client.post("/auth/trocar-senha", headers=prestador_logado[1],
-                           json={"senha_atual": "senha12345", "nova_senha": "outrasenha123"})
+                           json={"senha_atual": "Chave-Teste-2026", "nova_senha": "outrasenha123"})
     assert resposta.status_code == 200
     assert db.query(notificacoes.models.AparelhoPush).count() == 0
 
@@ -206,7 +206,7 @@ def test_celular_desinstalado_e_esquecido(client, prestador_logado, db, monkeypa
 def test_excluir_conta_apaga_avisos_e_celulares(client, prestador_logado, db):
     _, headers = prestador_logado
     client.put("/me/aparelhos", json={"token": TOKEN_JOAO}, headers=headers)
-    assert client.post("/me/excluir-conta", json={"senha": "senha12345"}, headers=headers).status_code == 204
+    assert client.post("/me/excluir-conta", json={"senha": "Chave-Teste-2026"}, headers=headers).status_code == 204
     assert db.query(notificacoes.models.AparelhoPush).count() == 0
     assert db.query(notificacoes.models.Notificacao).count() == 0
 

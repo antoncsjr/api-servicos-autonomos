@@ -13,7 +13,7 @@ from tests.conftest import ACEITES_LGPD
 
 def cadastro(**mudancas):
     dados = {
-        "nome": "Bia Lima", "email": "bia@teste.com", "senha": "senha12345",
+        "nome": "Bia Lima", "email": "bia@teste.com", "senha": "Chave-Teste-2026",
         "telefone": "11999990000", "cidade": "São Paulo", "uf": "SP", **ACEITES_LGPD,
     }
     return {**dados, **mudancas}

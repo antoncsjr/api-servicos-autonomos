@@ -8,7 +8,7 @@ from app import config
 def tokens(client, criar_usuario):
     """Faz login e devolve o par de tokens."""
     criar_usuario(email="joao@teste.com")
-    resposta = client.post("/auth/login", data={"username": "joao@teste.com", "password": "senha12345"})
+    resposta = client.post("/auth/login", data={"username": "joao@teste.com", "password": "Chave-Teste-2026"})
     return resposta.json()
 
 
@@ -52,7 +52,7 @@ def test_reuso_de_token_cancela_todas_as_sessoes(client, tokens):
 
 def test_cada_aparelho_tem_sua_sessao(client, tokens):
     """Logar de novo (ex.: no tablet) não derruba a sessão do celular."""
-    tablet = client.post("/auth/login", data={"username": "joao@teste.com", "password": "senha12345"}).json()
+    tablet = client.post("/auth/login", data={"username": "joao@teste.com", "password": "Chave-Teste-2026"}).json()
 
     assert renovar(client, tokens["refresh_token"]).status_code == 200
     assert renovar(client, tablet["refresh_token"]).status_code == 200
@@ -67,7 +67,7 @@ def test_refresh_token_expirado_retorna_401(client, criar_usuario, monkeypatch):
     # Validade de -1 dia = o token já nasce vencido.
     monkeypatch.setattr(config, "DIAS_EXPIRACAO_REFRESH", -1)
     criar_usuario(email="joao@teste.com")
-    tokens = client.post("/auth/login", data={"username": "joao@teste.com", "password": "senha12345"}).json()
+    tokens = client.post("/auth/login", data={"username": "joao@teste.com", "password": "Chave-Teste-2026"}).json()
 
     assert renovar(client, tokens["refresh_token"]).status_code == 401
 
@@ -75,7 +75,7 @@ def test_refresh_token_expirado_retorna_401(client, criar_usuario, monkeypatch):
 def test_access_token_expirado_retorna_401(client, criar_usuario, monkeypatch):
     monkeypatch.setattr(config, "MINUTOS_EXPIRACAO_TOKEN", -1)
     criar_usuario(email="joao@teste.com")
-    tokens = client.post("/auth/login", data={"username": "joao@teste.com", "password": "senha12345"}).json()
+    tokens = client.post("/auth/login", data={"username": "joao@teste.com", "password": "Chave-Teste-2026"}).json()
 
     resposta = client.get("/auth/me", headers={"Authorization": f"Bearer {tokens['access_token']}"})
 
