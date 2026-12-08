@@ -20,6 +20,7 @@ from app import models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.routers.pedidos import buscar_pedido_do_usuario
+from app.routers.seguranca import ha_bloqueio
 from app.security import agora_utc
 
 router = APIRouter(tags=["Chat do pedido"])
@@ -64,6 +65,12 @@ def enviar_mensagem(
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Conversa encerrada: este pedido foi recusado ou cancelado.",
+        )
+    if ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
+        # Ler o histórico continua possível (é prova); escrever, não
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Não é possível enviar mensagens nesta conversa. Se precisar, cancele ou conteste o pedido pelo app.",
         )
 
     mensagem = models.Mensagem(pedido_id=pedido.id, autor_id=usuario.id, texto=dados.texto)

@@ -21,6 +21,7 @@ from app import arquivos, cidades, config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.routers.pedidos import para_resposta
+from app.routers.seguranca import listar_bloqueios
 from app.security import agora_utc, gerar_hash_senha, verificar_senha
 
 router = APIRouter(tags=["Privacidade (LGPD)"])
@@ -66,6 +67,11 @@ def informacoes_de_privacidade():
                 "Se você permitir notificações, guardamos o endereço de push do celular; ele é apagado "
                 "quando você sai da conta naquele aparelho. O aviso vai pelos servidores da Expo e da "
                 "Apple/Google, por isso nunca leva endereço, telefone ou o texto do chat."
+            ),
+            "denuncias_e_bloqueios": (
+                "Proteger as pessoas que usam o app. Quem você bloqueia não é avisado. Quando você denuncia, "
+                "só a equipe do Home In Work vê, e a pessoa denunciada nunca fica sabendo quem foi. Denúncias "
+                "são guardadas mesmo após a exclusão de uma conta, para a segurança de outros usuários."
             ),
             "pagamentos": (
                 "Valor, taxa e situação do pagamento de cada pedido (guardados por obrigação fiscal). "
@@ -159,6 +165,10 @@ def exportar_meus_dados(
         celulares_com_notificacao=len(db.scalars(
             select(models.AparelhoPush.id).where(models.AparelhoPush.usuario_id == usuario.id)
         ).all()),
+        denuncias_feitas=db.scalars(
+            select(models.Denuncia).where(models.Denuncia.autor_id == usuario.id).order_by(models.Denuncia.id)
+        ).all(),
+        bloqueios=listar_bloqueios(usuario, db),
         sessoes_ativas=sessoes_ativas,
     )
 
@@ -245,6 +255,14 @@ def excluir_minha_conta(
     # 6. Avisos e celulares que recebiam push: não servem mais para nada
     db.execute(delete(models.Notificacao).where(models.Notificacao.usuario_id == usuario.id))
     db.execute(delete(models.AparelhoPush).where(models.AparelhoPush.usuario_id == usuario.id))
+
+    # 7. Bloqueios (feitos e recebidos): a conta não existe mais, não há o que bloquear.
+    # As DENÚNCIAS ficam (feitas e recebidas): são registro de segurança para
+    # proteger outras pessoas (LGPD, art. 7º, IX - legítimo interesse) e aparecem
+    # para a equipe já com o nome "Usuário removido".
+    db.execute(delete(models.Bloqueio).where(
+        or_(models.Bloqueio.quem_bloqueou_id == usuario.id, models.Bloqueio.bloqueado_id == usuario.id)
+    ))
 
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

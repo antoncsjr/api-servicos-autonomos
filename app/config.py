@@ -41,6 +41,7 @@ TENTATIVAS_CODIGO_INICIO = 5
 # e de fotos do problema (provas para a análise)
 MOTIVO_MINIMO = 30
 MOTIVO_MAXIMO = 2000
+DENUNCIA_MINIMA = 20  # a denúncia precisa dizer o que aconteceu
 JUSTIFICATIVA_MINIMA = 30  # a equipe também precisa explicar a decisão de uma disputa
 MAXIMO_FOTOS_CONTESTACAO = 5
 
