@@ -53,11 +53,16 @@ def listar_servicos(
     cidade: str | None = None,
     uf: str | None = Query(None, min_length=2, max_length=2, description="Sigla do estado. Ex.: PE"),
     ordenar: Literal["recentes", "melhor_avaliados"] = "recentes",
+    limite: int = Query(20, ge=1, le=50, description="Quantos serviços por página"),
+    pagina: int = Query(1, ge=1, description="Página 1 = os primeiros"),
     db: Session = Depends(get_db),
 ):
     """
     Busca de serviços. Todos os filtros são opcionais:
-    /servicos?q=pintura&cidade=Recife&uf=PE&ordenar=melhor_avaliados
+    /servicos?q=pintura&cidade=Recife&uf=PE&ordenar=melhor_avaliados&pagina=2
+
+    Paginação (como na timeline): vêm no máximo 20 por vez. O app pede a página 2,
+    3... quando a pessoa rola até o fim. Veio MENOS que o limite? Acabou a lista.
 
     Palavras-chave (q): CADA palavra precisa aparecer em algum lugar do serviço
     (título, descrição, categoria ou nome do prestador). Assim "pintura parede"
@@ -91,9 +96,13 @@ def listar_servicos(
         consulta = consulta.order_by(
             models.Usuario.media_avaliacoes.desc().nulls_last(),
             models.Usuario.total_avaliacoes.desc(),  # desempate: quem tem mais avaliações
+            # Último desempate pelo id: com paginação, a ordem PRECISA ser sempre a
+            # mesma, senão um serviço poderia aparecer em duas páginas (ou em nenhuma)
+            models.Servico.id.desc(),
         )
     else:
         consulta = consulta.order_by(models.Servico.criado_em.desc(), models.Servico.id.desc())
+    consulta = consulta.limit(limite).offset((pagina - 1) * limite)
     return db.scalars(consulta).all()
 
 
