@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app import config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
-from app.pagamentos import AvisoInvalido, assinar, processar_aviso, provedor_atual
+from app.pagamentos import AvisoInvalido, assinar, processar_aviso, provedor_atual, taxa_atual
 from app.regras_pedido import CLIENTE
 from app.routers.pedidos import buscar_pedido_do_usuario, exigir_papel, para_resposta
 
@@ -32,9 +32,13 @@ router = APIRouter(tags=["Pagamentos"])
 @router.get("/pagamentos/taxa", response_model=schemas.TaxaPlataforma)
 def ver_taxa():
     """Taxa atual do Home In Work. O app usa para mostrar ao prestador quanto ele recebe."""
+    percentual = taxa_atual()
+    em_lancamento = percentual == 0 and config.TAXA_LANCAMENTO_ATE is not None
     return schemas.TaxaPlataforma(
-        percentual=config.TAXA_PLATAFORMA_PERCENTUAL,
+        percentual=percentual,
         descricao="Descontada do valor que o prestador recebe. O cliente paga o preço anunciado.",
+        gratis_ate=config.TAXA_LANCAMENTO_ATE if em_lancamento else None,
+        percentual_depois=config.TAXA_PLATAFORMA_PERCENTUAL if em_lancamento else None,
     )
 
 
