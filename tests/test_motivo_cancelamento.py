@@ -98,3 +98,40 @@ def test_excluir_conta_apaga_o_motivo_de_quem_escreveu(client, pedido, prestador
     assert excluir_conta(client, cliente_logado[1]).status_code == 204
     db.expire_all()
     assert db.get(models.Pedido, pedido["id"]).motivo_cancelamento is None
+
+
+# ---------- Desistências no perfil do profissional ----------
+
+def desistencias(client, prestador_id):
+    return client.get(f"/prestadores/{prestador_id}").json()["desistencias_12_meses"]
+
+
+def test_desistir_de_pedido_aceito_conta_no_perfil(client, pedido, prestador_logado):
+    joao, headers_prestador = prestador_logado
+    assert desistencias(client, joao["id"]) == 0
+    mudar_status(client, pedido["id"], "aceito", headers_prestador)
+    resposta = cancelar(client, pedido["id"], headers_prestador, "Fiquei doente, desculpe")
+    assert resposta.status_code == 200, resposta.text
+    assert desistencias(client, joao["id"]) == 1
+
+
+def test_recusar_ou_cliente_cancelar_nao_conta(client, pedido, prestador_logado, cliente_logado, servico):
+    joao, headers_prestador = prestador_logado
+    cancelar(client, pedido["id"], headers_prestador, "Não atendo nesse bairro", status="recusado")
+    outro = client.post("/pedidos", headers=cliente_logado[1], json={
+        "servico_id": servico["id"], "data_desejada": pedido["data_desejada"], "endereco": "Rua das Flores, 123",
+    }).json()
+    mudar_status(client, outro["id"], "aceito", headers_prestador)
+    mudar_status(client, outro["id"], "cancelado", cliente_logado[1])  # quem desistiu foi o cliente
+    assert desistencias(client, joao["id"]) == 0
+
+
+def test_desistencia_antiga_sai_da_conta(client, pedido, prestador_logado, db):
+    joao, headers_prestador = prestador_logado
+    mudar_status(client, pedido["id"], "aceito", headers_prestador)
+    cancelar(client, pedido["id"], headers_prestador, "Fiquei doente, desculpe")
+    # Faz de conta que foi há 13 meses
+    from datetime import datetime, timedelta
+    db.get(models.Pedido, pedido["id"]).atualizado_em = datetime.now() - timedelta(days=400)
+    db.commit()
+    assert desistencias(client, joao["id"]) == 0

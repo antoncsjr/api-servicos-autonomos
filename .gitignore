@@ -14,3 +14,6 @@ privado/
 
 # Chaves secretas (Asaas, e-mail...): ficam só no seu computador
 .env
+
+# Cópias de segurança (python -m app.backup): têm todos os dados pessoais
+backups/
