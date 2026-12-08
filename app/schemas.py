@@ -455,6 +455,9 @@ class PedidoCriar(BaseModel):
 
 class PedidoMudarStatus(BaseModel):
     status: StatusPedido
+    # Ao recusar ou cancelar: o porquê, para a outra pessoa entender.
+    # Obrigatório quando o PROFISSIONAL cancela um pedido já aceito.
+    motivo: str | None = Field(None, max_length=200)
 
 
 class UsuarioResumo(BaseModel):
@@ -656,6 +659,8 @@ class PedidoResposta(BaseModel):
     duracao_minutos: int | None = None
     endereco: str
     observacoes: str | None
+    cancelado_por: str | None = None
+    motivo_cancelamento: str | None = None
     preco_no_pedido: Decimal  # o que o cliente paga
     # Taxa do Home In Work (sai da parte do prestador) e o que sobra para ele
     taxa_percentual: Decimal

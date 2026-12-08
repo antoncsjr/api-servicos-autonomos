@@ -320,6 +320,10 @@ class Pedido(Base):
     lembrete_uma_hora_em: Mapped[datetime | None] = mapped_column(DateTime)
     endereco: Mapped[str] = mapped_column(String(255))
     observacoes: Mapped[str | None] = mapped_column(Text)
+    # Recusado ou cancelado: quem foi ("cliente" ou "prestador") e o porquê.
+    # O motivo aparece para a outra pessoa NO PEDIDO (nunca no push: é texto livre)
+    cancelado_por: Mapped[str | None] = mapped_column(String(10))
+    motivo_cancelamento: Mapped[str | None] = mapped_column(String(200))
     # "Foto" do preço no momento do pedido. Se o prestador mudar o preço do serviço
     # amanhã, os pedidos antigos continuam com o valor que foi combinado.
     preco_no_pedido: Mapped[Decimal] = mapped_column(Numeric(10, 2))
