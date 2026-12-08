@@ -96,12 +96,20 @@ ORCAMENTO_VALOR_MAXIMO = 100_000  # um limite para erro de digitação (um zero 
 # Taxa do Home In Work, em %, descontada do valor que o PRESTADOR recebe.
 # Ex.: serviço de R$ 100,00 -> cliente paga 100,00, prestador recebe 95,00.
 TAXA_PLATAFORMA_PERCENTUAL = Decimal(os.getenv("TAXA_PLATAFORMA_PERCENTUAL", "5"))
-# LANÇAMENTO: taxa ZERO até esta data (inclusive), para atrair os primeiros
-# prestadores. Depois dela, vale a taxa acima. Os pedidos guardam a taxa do dia
-# em que foram feitos, então mudar isto não mexe em pedido antigo.
+# LANÇAMENTO: taxa MENOR até esta data (inclusive), para atrair os primeiros
+# prestadores. Ela só cobre o custo do intermediador (Asaas), sem lucro. Depois
+# da data, vale a taxa normal acima. Os pedidos guardam a taxa do dia em que
+# foram feitos, então mudar isto não mexe em pedido antigo.
+# Defina a data NO LANÇAMENTO (ex.: 3 meses depois dele).
 # TAXA_LANCAMENTO_ATE=""  (vazio) desliga a promoção.
 _lancamento = os.getenv("TAXA_LANCAMENTO_ATE", "2027-03-31").strip()
 TAXA_LANCAMENTO_ATE: date | None = date.fromisoformat(_lancamento) if _lancamento else None
+TAXA_LANCAMENTO_PERCENTUAL = Decimal(os.getenv("TAXA_LANCAMENTO_PERCENTUAL", "3.5"))
+# TAXA MÍNIMA por pedido, em reais (vale no lançamento e depois). Por quê? O
+# intermediador cobra um valor FIXO por pagamento (ex.: Pix R$ 2,15; cartão
+# R$ 0,49 + %). Em serviço barato, só a porcentagem não cobriria esse custo:
+# 3,5% de R$ 40 = R$ 1,40. Com o mínimo, nenhum pagamento dá prejuízo.
+TAXA_MINIMA = Decimal(os.getenv("TAXA_MINIMA", "2.50"))
 # Qual intermediador de pagamento usar. "simulado" = de mentira, para estudar e testar
 # sem conta em lugar nenhum. "asaas" = o Asaas de verdade (veja abaixo).
 PROVEDOR_PAGAMENTO = os.getenv("PROVEDOR_PAGAMENTO", "simulado")

@@ -51,19 +51,25 @@ log = logging.getLogger(__name__)
 
 def taxa_atual(hoje: date | None = None) -> Decimal:
     """
-    A taxa que vale HOJE: zero durante o lançamento (até config.TAXA_LANCAMENTO_ATE),
+    A porcentagem que vale HOJE: a de lançamento (até config.TAXA_LANCAMENTO_ATE),
     depois a taxa normal.
     """
-    hoje = hoje or date.today()
-    if config.TAXA_LANCAMENTO_ATE is not None and hoje <= config.TAXA_LANCAMENTO_ATE:
-        return Decimal("0")
+    if em_lancamento(hoje):
+        return config.TAXA_LANCAMENTO_PERCENTUAL
     return config.TAXA_PLATAFORMA_PERCENTUAL
+
+
+def em_lancamento(hoje: date | None = None) -> bool:
+    hoje = hoje or date.today()
+    return config.TAXA_LANCAMENTO_ATE is not None and hoje <= config.TAXA_LANCAMENTO_ATE
 
 
 def calcular_valores(preco: Decimal, percentual: Decimal | None = None) -> tuple[Decimal, Decimal, Decimal]:
     """
     preço -> (percentual, taxa, quanto o prestador recebe)
     Ex.: 120,00 com 5% -> (5, 6,00, 114,00)
+    A taxa nunca fica abaixo de config.TAXA_MINIMA (ex.: R$ 40 com 3,5% -> R$ 2,50),
+    nem acima do próprio preço.
 
     Decimal e não float: 0.1 + 0.2 em float dá 0.30000000000000004. Com
     dinheiro, centavo errado é reclamação (e problema com a Receita).
@@ -72,6 +78,8 @@ def calcular_valores(preco: Decimal, percentual: Decimal | None = None) -> tuple
     if percentual is None:
         percentual = taxa_atual()
     taxa = (preco * percentual / 100).quantize(CENTAVOS, rounding=ROUND_HALF_UP)
+    if percentual > 0:
+        taxa = min(max(taxa, config.TAXA_MINIMA), preco)
     return percentual, taxa, preco - taxa
 
 
