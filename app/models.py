@@ -95,6 +95,12 @@ class Usuario(Base):
     # O app não guarda saldo nem chave Pix: o dinheiro é dele, numa conta dele.
     # CPF, nascimento, renda e endereço vão só para o Asaas; aqui ficam os números.
     asaas_conta_id: Mapped[str | None] = mapped_column(String(60))
+    # Quais avisos opcionais vão para o CELULAR (push). Todos continuam no sininho
+    # do app; isto só decide o que faz o celular tocar. Avisos de pedido,
+    # pagamento e segurança da conta não entram aqui: chegam sempre.
+    push_mensagens: Mapped[bool] = mapped_column(default=True, server_default=true())
+    push_lembretes: Mapped[bool] = mapped_column(default=True, server_default=true())
+    push_avaliacoes: Mapped[bool] = mapped_column(default=True, server_default=true())
     # walletId: o "endereço" da conta para receber transferências (diferente do id)
     asaas_wallet_id: Mapped[str | None] = mapped_column(String(60))
     # A análise de documentos do Asaas: em_analise | aprovada | recusada

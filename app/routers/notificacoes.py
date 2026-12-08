@@ -6,6 +6,8 @@ Avisos (o "sininho" do app) e os celulares que recebem push.
 - POST /me/notificacoes/lidas        -> marca como lidos (todos, ou só os de um pedido)
 - PUT  /me/aparelhos                 -> registra este celular para receber push
 - POST /me/aparelhos/remover         -> este celular para de receber (ao sair da conta)
+- GET  /me/preferencias-de-avisos    -> quais avisos opcionais tocam no celular
+- PUT  /me/preferencias-de-avisos    -> muda essa escolha
 
 Os avisos em si são criados em app/notificacoes.py, quando algo acontece no pedido.
 """
@@ -85,6 +87,27 @@ def registrar_aparelho(
         aparelho.usuario_id = usuario.id
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/preferencias-de-avisos", response_model=schemas.PreferenciasDeAvisos)
+def ver_preferencias(usuario: models.Usuario = Depends(get_usuario_atual)):
+    return usuario
+
+
+@router.put("/preferencias-de-avisos", response_model=schemas.PreferenciasDeAvisos)
+def mudar_preferencias(
+    dados: schemas.PreferenciasDeAvisos,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """Só os opcionais (chat, lembretes, respostas às avaliações). Pedido,
+    pagamento e segurança da conta não dá para desligar: são o que mantém o
+    serviço e o dinheiro andando, e avisos de conta protegem contra invasão."""
+    usuario.push_mensagens = dados.push_mensagens
+    usuario.push_lembretes = dados.push_lembretes
+    usuario.push_avaliacoes = dados.push_avaliacoes
+    db.commit()
+    return usuario
 
 
 @router.post("/aparelhos/remover", status_code=status.HTTP_204_NO_CONTENT)
