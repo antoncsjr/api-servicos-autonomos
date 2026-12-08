@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.routers.pedidos import buscar_pedido_do_usuario
@@ -70,6 +70,7 @@ def enviar_mensagem(
     db.add(mensagem)
     db.commit()
     db.refresh(mensagem)
+    notificacoes.avisar_mensagem(db, pedido, usuario)
     return mensagem
 
 
@@ -93,6 +94,18 @@ def marcar_como_lidas(
             models.Mensagem.pedido_id == pedido_id,
             models.Mensagem.autor_id != usuario.id,
             models.Mensagem.lida_em.is_(None),
+        )
+        .values(lida_em=agora_utc())
+    )
+    # Leu a conversa: o aviso "Nova mensagem" deste pedido também está lido
+    # (e a próxima mensagem volta a gerar aviso)
+    db.execute(
+        update(models.Notificacao)
+        .where(
+            models.Notificacao.usuario_id == usuario.id,
+            models.Notificacao.pedido_id == pedido_id,
+            models.Notificacao.tipo == "mensagem",
+            models.Notificacao.lida_em.is_(None),
         )
         .values(lida_em=agora_utc())
     )

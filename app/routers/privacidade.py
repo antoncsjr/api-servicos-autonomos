@@ -56,6 +56,12 @@ def informacoes_de_privacidade():
                 "Combinar o serviço. Visíveis só para o cliente e o prestador do pedido. "
                 "Ao excluir a conta, o texto das suas mensagens é apagado."
             ),
+            "avisos_e_celular": (
+                "Avisar você sobre seus pedidos (novo pedido, aceite, pagamento, mensagem nova). "
+                "Se você permitir notificações, guardamos o endereço de push do celular; ele é apagado "
+                "quando você sai da conta naquele aparelho. O aviso vai pelos servidores da Expo e da "
+                "Apple/Google, por isso nunca leva endereço, telefone ou o texto do chat."
+            ),
             "pagamentos": (
                 "Valor, taxa e situação do pagamento de cada pedido (guardados por obrigação fiscal). "
                 "Dados de cartão e Pix ficam só com o intermediador de pagamento: o Home In Work não os recebe."
@@ -141,6 +147,13 @@ def exportar_meus_dados(
         mensagens_enviadas=db.scalars(
             select(models.Mensagem).where(models.Mensagem.autor_id == usuario.id).order_by(models.Mensagem.id)
         ).all(),
+        avisos_recebidos=db.scalars(
+            select(models.Notificacao).where(models.Notificacao.usuario_id == usuario.id)
+            .order_by(models.Notificacao.id)
+        ).all(),
+        celulares_com_notificacao=len(db.scalars(
+            select(models.AparelhoPush.id).where(models.AparelhoPush.usuario_id == usuario.id)
+        ).all()),
         sessoes_ativas=sessoes_ativas,
     )
 
@@ -211,6 +224,10 @@ def excluir_minha_conta(
 
     # 5. Todas as sessões (refresh tokens) de todos os aparelhos
     db.execute(delete(models.RefreshToken).where(models.RefreshToken.usuario_id == usuario.id))
+
+    # 6. Avisos e celulares que recebiam push: não servem mais para nada
+    db.execute(delete(models.Notificacao).where(models.Notificacao.usuario_id == usuario.id))
+    db.execute(delete(models.AparelhoPush).where(models.AparelhoPush.usuario_id == usuario.id))
 
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
