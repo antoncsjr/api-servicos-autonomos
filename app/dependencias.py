@@ -49,6 +49,25 @@ def get_usuario_atual(
     return usuario
 
 
+# Mesmo esquema, mas SEM barrar quem não mandou token (rotas abertas a todos)
+oauth2_opcional = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
+
+
+def get_usuario_opcional(
+    request: Request,
+    token: str | None = Depends(oauth2_opcional),
+    db: Session = Depends(get_db),
+) -> models.Usuario | None:
+    """
+    Para rotas que funcionam com OU sem login (ex.: "Fale com a gente", que
+    precisa atender quem não consegue entrar). Sem token = None. Token
+    inválido = 401 igual (melhor avisar do que tratar como anônimo).
+    """
+    if not token:
+        return None
+    return get_usuario_atual(request, token, db)
+
+
 def get_admin(usuario: models.Usuario = Depends(get_usuario_atual)) -> models.Usuario:
     """
     Rotas da EQUIPE (/admin/...). Primeiro exige login (401 sem token) e depois

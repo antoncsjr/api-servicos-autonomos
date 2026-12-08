@@ -18,7 +18,7 @@ from pydantic import (
 from app import cidades, config
 from app.senhas import problema_da_senha
 from app.models import (
-    MotivoDenuncia, PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
+    AssuntoChamado, MotivoDenuncia, PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
 )
 from app.documentos import normalizar_cpf, normalizar_cpf_ou_cnpj, so_digitos
 
@@ -986,6 +986,50 @@ class DecisaoDisputa(BaseModel):
 
 
 # ---------- Denúncias e bloqueios ----------
+# ---------- "Fale com a gente" ----------
+class ChamadoCriar(BaseModel):
+    assunto: AssuntoChamado
+    mensagem: str = Field(max_length=2000, description="O que aconteceu (mínimo 10 caracteres)")
+    pedido_id: int | None = Field(None, description="Opcional: o pedido de que se trata (só com login)")
+    # Só para quem NÃO está logado (ex.: não consegue entrar): é por onde a equipe responde
+    email_contato: EmailStr | None = None
+
+    @field_validator("mensagem")
+    @classmethod
+    def mensagem_explicada(cls, valor: str) -> str:
+        valor = valor.strip()
+        if len(valor) < 10:
+            raise ValueError("Conte um pouco mais (mínimo 10 caracteres)")
+        return valor
+
+    @field_validator("email_contato")
+    @classmethod
+    def email_minusculo(cls, valor: str | None) -> str | None:
+        return normalizar_email(valor) if valor else None
+
+
+class ChamadoResposta(BaseModel):
+    """O que quem escreveu vê (e o que vai na exportação de dados)."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    assunto: AssuntoChamado
+    mensagem: str
+    pedido_id: int | None
+    criado_em: datetime
+    resposta: str | None
+    respondido_em: datetime | None
+
+
+class ChamadoParaEquipe(ChamadoResposta):
+    usuario: "PessoaNaDenuncia | None"
+    email_contato: str | None
+
+
+class ChamadoResponder(BaseModel):
+    resposta: str = Field(min_length=5, max_length=2000)
+
+
 class DenunciaCriar(BaseModel):
     motivo: MotivoDenuncia
     descricao: str = Field(max_length=2000, description="O que aconteceu (mínimo 20 caracteres)")
@@ -1116,6 +1160,7 @@ class ExportacaoDados(BaseModel):
     # Denúncias que a PESSOA fez e quem ela bloqueou. As denúncias CONTRA ela não
     # entram: revelariam quem denunciou e o colocariam em risco (segurança de terceiros).
     denuncias_feitas: list["DenunciaFeita"] = []
+    mensagens_para_a_equipe: list[ChamadoResposta] = []
     favoritos: list[PrestadorResumo] = []
     agenda: "AgendaDados | None" = None
     area_atendimento: AreaAtendimentoDados | None = None
@@ -1143,6 +1188,7 @@ PedidoResposta.model_rebuild()
 CobrancaResposta.model_rebuild()
 DisputaDetalhe.model_rebuild()
 ExportacaoDados.model_rebuild()
+ChamadoParaEquipe.model_rebuild()
 
 
 # ---------- Painel do profissional ----------
