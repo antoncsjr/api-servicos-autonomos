@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-368%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-467%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -29,7 +29,21 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Cidade, estado e telefone obrigatórios**: o prestador é encontrado pela região e vê de onde vem cada pedido (contas antigas completam o cadastro antes de contratar ou anunciar)
 - **Cidades padronizadas (IBGE)**: a cidade é escolhida na lista oficial dos 5.571 municípios e guardada com o nome oficial ("sao paulo" + SP vira "São Paulo"), então a busca nunca separa a mesma cidade em duas
 - **Notificações**: cada passo do pedido (novo pedido, aceite, pagamento, início, "terminei", conclusão, contestação, mensagem nova) gera um aviso para a OUTRA pessoa, guardado no "sininho" e enviado por push (Expo) aos celulares registrados. O texto nunca leva endereço, telefone ou o conteúdo do chat
-- **Busca** de serviços por categoria, cidade e estado, com ordenação pelos mais bem avaliados
+- **Busca** de serviços por palavras, categoria, cidade e estado, com **filtros** (faixa de preço, nota mínima,
+  só perfis verificados), **5 ordens** (recentes, melhor avaliados, mais avaliados, menor e maior preço) e
+  **paginação** de 20 em 20 (rolagem infinita no app)
+- **Favoritos**: o cliente salva profissionais para chamar de novo
+- **Região de atendimento**: além da cidade onde mora, o profissional marca até 10 cidades e os bairros onde
+  atende, e aparece na busca de todas elas
+- **Orçamento**: serviços "sob orçamento" (ou qualquer pedido) recebem um valor com descrição do que está
+  incluído; o cliente aceita ou recusa antes de pagar
+- **Agenda**: o profissional define dias, faixas de horário e folgas; o cliente só escolhe horários livres
+  (sem choque com outros pedidos) nos próximos 14 dias
+- **Painel do profissional**: ganhos dos últimos 6 meses, valor a receber, pedidos esperando, nota,
+  avaliações sem resposta e visitas ao perfil (só a contagem por dia, sem guardar quem visitou)
+- **Resposta às avaliações**: o profissional responde publicamente, uma vez, a cada avaliação
+- **Fotos no chat**: privadas, só para os dois do pedido (e para a equipe, numa disputa)
+- **Selo de perfil verificado**: dado só pela equipe, depois de conferir a identidade por fora do app
 - **Pedidos** com ciclo de vida controlado por uma máquina de estados
 - **Pagamento** com taxa de 5% do app, dinheiro retido até a conclusão e aviso assinado do intermediador
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
@@ -38,6 +52,12 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
   (linha do tempo, motivo, resposta, fotos e chat) e decide liberar ou devolver o pagamento, com justificativa
 - **Denunciar e bloquear**: denúncias com motivo e descrição vão só para a equipe (o denunciado nunca sabe
   quem foi); o bloqueio vale para os dois lados, sem pedido novo nem mensagem entre as duas pessoas
+- **Proteção contra força bruta**: limite de tentativas no login (por e-mail e por IP), no cadastro,
+  nas denúncias e na recuperação de senha, com resposta 429 e `Retry-After`
+- **Esqueci minha senha**: código de 6 números por e-mail (guardado só como hash), válido por 15 minutos e
+  5 tentativas; a resposta é sempre a mesma, para não revelar quais e-mails têm conta
+- **Trava de produção**: com `AMBIENTE=producao`, a API se recusa a iniciar com chaves de exemplo,
+  pagamento simulado ou e-mail só no terminal
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
 - **Testes automatizados** (unidade, integração e migrations) com pytest
 
@@ -54,7 +74,7 @@ A API foi construída seguindo a **Lei Geral de Proteção de Dados** (Lei nº 1
 | Acesso e portabilidade (art. 18, II e V) | `GET /me/exportar` devolve todos os dados da pessoa em JSON |
 | Correção (art. 18, III) | `PATCH /me` |
 | Eliminação (art. 18, VI) | `POST /me/excluir-conta` anonimiza os dados pessoais e apaga fotos e sessões, mantendo o histórico de terceiros sem identificar a pessoa (art. 12) |
-| Segurança (art. 46) | Senhas com bcrypt, refresh tokens guardados só como hash, tokens curtos com rotação |
+| Segurança (art. 46) | Senhas com bcrypt, refresh tokens e códigos de senha guardados só como hash, tokens curtos com rotação, limite de tentativas |
 
 **Marco Civil da Internet (Lei nº 12.965/2014), art. 15:** toda requisição gera um registro de acesso
 com data/hora (UTC), IP, porta de origem e usuário (quando logado). Os registros ficam em sigilo,
@@ -159,6 +179,10 @@ python -m app.equipe remover email@exemplo.com
 python -m app.equipe listar
 ```
 
+A equipe também dá o **selo de perfil verificado** (`PUT /admin/usuarios/{id}/verificacao`) depois de
+conferir a identidade da pessoa por fora do app (o app não recebe nem guarda documentos). Ninguém
+verifica o próprio perfil.
+
 ## Modelo de dados
 
 ```mermaid
@@ -171,6 +195,12 @@ erDiagram
     SERVICO ||--o{ PEDIDO : recebe
     PEDIDO ||--o| AVALIACAO : "recebe (1 por pedido)"
     AVALIACAO ||--o{ AVALIACAO_PONTO_FORTE : marca
+    USUARIO ||--o{ FAVORITO : salva
+    USUARIO ||--o{ AREA_ATENDIMENTO : "atende em"
+    USUARIO ||--o{ HORARIO_ATENDIMENTO : agenda
+    USUARIO ||--o{ FOLGA : agenda
+    USUARIO ||--o{ VISITA_PERFIL : "recebe (contagem por dia)"
+    PEDIDO ||--o{ MENSAGEM : "conversa (texto ou foto)"
 ```
 
 ## Endpoints
@@ -184,13 +214,15 @@ erDiagram
 | POST | `/me/notificacoes/lidas` | logado | Marca avisos como lidos (todos ou de um pedido) |
 | PUT | `/me/aparelhos` | logado | Registra o celular para receber push |
 | POST | `/me/aparelhos/remover` | logado | O celular para de receber push (ao sair da conta) |
-| GET | `/prestadores/{id}` | público | Perfil completo: dados, foto, serviços com fotos, resumo e últimas avaliações (sem contato) |
+| GET | `/prestadores/{id}` | público | Perfil completo: dados, foto, selo, onde atende, serviços com fotos e últimas avaliações (sem contato); `?contar=false` não conta visita |
 | PUT | `/me/foto-perfil` | logado | Envia ou troca a foto de perfil, de cliente ou prestador (a antiga é apagada) |
 | DELETE | `/me/foto-perfil` | logado | Remove a foto de perfil |
 | GET | `/me/servicos` | logado | Os próprios serviços, inclusive os desativados |
 | POST | `/auth/login` | público | Troca e-mail e senha por um access token (30 min) e um refresh token (30 dias) |
 | POST | `/auth/refresh` | público | Troca um refresh token por um par novo (cada refresh token vale uma vez) |
 | POST | `/auth/logout` | público | Cancela o refresh token do aparelho |
+| POST | `/auth/esqueci-senha` | público | Manda um código de 6 números para o e-mail (resposta sempre igual) |
+| POST | `/auth/redefinir-senha` | público | Troca a senha com o código; encerra as sessões e devolve tokens novos |
 | GET | `/privacidade` | público | Dados coletados, finalidades e direitos (LGPD) |
 | PATCH | `/me` | logado | Corrige os próprios dados |
 | GET | `/me/exportar` | logado | Exporta todos os próprios dados em JSON |
@@ -199,7 +231,16 @@ erDiagram
 | POST | `/auth/trocar-senha` | logado | Troca a senha (pede a atual) e encerra as sessões dos outros aparelhos |
 | GET | `/categorias` | público | Lista as categorias |
 | POST | `/categorias` | logado | Cria uma categoria (se já existir uma parecida, ignorando acentos e maiúsculas, devolve a existente) |
-| GET | `/servicos` | público | Busca serviços (filtros: `q` palavras-chave, `categoria_id`, `cidade`; `ordenar=melhor_avaliados`) |
+| GET | `/servicos` | público | Busca serviços (filtros: `q`, `categoria_id`, `cidade`, `uf`, `preco_min`, `preco_max`, `nota_minima`, `verificados`; `ordenar`; `pagina` e `limite`) |
+| GET | `/me/favoritos` | logado | Profissionais salvos |
+| PUT | `/me/favoritos/{prestador_id}` | logado | Salva um profissional nos favoritos |
+| DELETE | `/me/favoritos/{prestador_id}` | logado | Tira dos favoritos |
+| GET | `/me/area-atendimento` | logado | Cidades extras e bairros onde atendo |
+| PUT | `/me/area-atendimento` | logado | Define as cidades (até 10, lista do IBGE) e os bairros |
+| GET | `/me/agenda` | logado | Meus dias, horários e folgas |
+| PUT | `/me/agenda` | logado | Define a agenda (faixas sem sobreposição) e as folgas |
+| GET | `/prestadores/{id}/horarios-livres` | público | Horários livres nos próximos 14 dias |
+| GET | `/me/painel` | logado | Painel do profissional: ganhos, a receber, pedidos, nota e visitas |
 | GET | `/timeline` | público | Serviços com fotos de trabalhos mais recentes (filtro `cidade`, paginação `pagina`/`limite`) |
 | GET | `/servicos/{id}` | público | Detalhes de um serviço, com fotos |
 | POST | `/servicos` | logado | Cadastra um serviço (quem cadastra passa a ter vitrine) |
@@ -214,13 +255,18 @@ erDiagram
 | POST | `/pedidos/{id}/contestar` | cliente do pedido | Contesta o "terminei" com motivo detalhado e 1 a 5 fotos (pagamento fica retido) |
 | POST | `/pedidos/{id}/responder-contestacao` | prestador do pedido | Responde uma vez à contestação com texto e até 5 fotos |
 | GET | `/pedidos/{id}/contestacao/fotos/{foto_id}` | cliente ou prestador do pedido | Uma foto da contestação (privada) |
+| POST | `/pedidos/{id}/orcamento` | prestador do pedido | Manda o orçamento (valor e o que está incluído) num pedido pendente |
+| POST | `/pedidos/{id}/orcamento/responder` | cliente do pedido | Aceita (o pedido é aceito com o novo valor) ou recusa o orçamento |
 | POST | `/pedidos/{id}/pagamento` | cliente do pedido | Cria a cobrança (pedido aceito) e devolve o link de pagamento |
 | GET | `/pagamentos/taxa` | público | Taxa atual do Home In Work |
 | POST | `/pagamentos/webhook/{provedor}` | intermediador | Aviso assinado de pagamento aprovado |
 | POST | `/pedidos/{id}/avaliacao` | cliente do pedido | Avalia um pedido concluído (nota, comentário e pontos fortes) |
-| GET | `/prestadores/{id}/avaliacoes` | público | Média, pontos fortes mais citados e lista de avaliações |
+| GET | `/prestadores/{id}/avaliacoes` | público | Média, pontos fortes mais citados e lista de avaliações (com as respostas) |
+| POST | `/avaliacoes/{id}/resposta` | profissional avaliado | Resposta pública à avaliação, uma vez só |
 | GET | `/pedidos/{id}/mensagens` | participantes | Conversa do pedido (`?depois_de=` traz só as novas) |
 | POST | `/pedidos/{id}/mensagens` | participantes | Envia mensagem (fechado em pedido recusado ou cancelado) |
+| POST | `/pedidos/{id}/mensagens/foto` | participantes | Envia uma foto no chat, com legenda opcional |
+| GET | `/pedidos/{id}/mensagens/{mensagem_id}/foto` | participantes | Uma foto do chat (privada) |
 | POST | `/pedidos/{id}/mensagens/lidas` | participantes | Marca como lidas as mensagens da outra pessoa |
 | GET | `/me/mensagens-nao-lidas` | logado | Total de mensagens não lidas e quantas em cada pedido |
 | POST | `/usuarios/{id}/denunciar` | logado | Denuncia alguém à equipe (motivo da lista + descrição; pedido opcional) |
@@ -232,7 +278,9 @@ erDiagram
 | GET | `/admin/disputas` | equipe | Fila de disputas, as mais antigas primeiro |
 | GET | `/admin/disputas/{id}` | equipe | Tudo para julgar: pedido, linha do tempo, fotos dos dois lados e chat |
 | GET | `/admin/disputas/{id}/fotos/{foto_id}` | equipe | Uma foto-prova da disputa |
+| GET | `/admin/disputas/{id}/mensagens/{mensagem_id}/foto` | equipe | Uma foto do chat do pedido em disputa |
 | POST | `/admin/disputas/{id}/decidir` | equipe (que não participa do pedido) | Decide `liberar` ou `devolver`, com justificativa |
+| PUT | `/admin/usuarios/{id}/verificacao` | equipe (não a si mesmo) | Dá ou tira o selo de perfil verificado |
 
 
 ## Como rodar
@@ -247,6 +295,12 @@ alembic upgrade head                # cria/atualiza as tabelas do banco
 python seed.py                      # opcional: cria usuários e dados de teste
 uvicorn app.main:app --reload --reload-dir app
 ```
+
+Em desenvolvimento, os e-mails (ex.: código de "esqueci minha senha") aparecem no **terminal** do uvicorn.
+
+**Em produção**, defina `AMBIENTE=producao` e as variáveis `SECRET_KEY` (32+ caracteres aleatórios),
+`PAGAMENTO_WEBHOOK_SEGREDO`, `PROVEDOR_PAGAMENTO` e `EMAIL_MODO`. Se alguma ainda estiver com o valor de
+exemplo, a API **não inicia** e diz o que falta.
 
 Abra **http://127.0.0.1:8000/docs** para testar todos os endpoints pelo navegador.
 Para as rotas protegidas, clique em **Authorize** e entre com um usuário do `seed.py`.
@@ -297,6 +351,10 @@ app/
   arquivos.py       -> envio e remoção de imagens (fotos de trabalho e de perfil)
   routers/privacidade.py -> direitos do titular (LGPD)
   registro_acesso.py -> registro de acessos e limpeza (Marco Civil)
+  limite.py         -> limite de tentativas (login, cadastro, senha, denúncias)
+  email.py          -> envio de e-mails (no desenvolvimento, só mostra no terminal)
+  agenda.py         -> horários livres da agenda (sem choque com outros pedidos)
+  cidades.py        -> cidades do IBGE e filtro "mora ou atende nesta cidade"
   routers/          -> endpoints separados por assunto
 migrations/         -> histórico de versões do banco (Alembic)
 tests/              -> testes de unidade, de integração e das migrations
@@ -319,12 +377,19 @@ seed.py             -> popula o banco com dados de teste
 - [x] Contestação com provas dos dois lados e decisão da equipe quando não há acordo
 - [x] Denunciar e bloquear usuários
 - [x] Testes automáticos no GitHub (CI) a cada push
+- [x] Limite de tentativas, esqueci minha senha e trava de produção
+- [x] Paginação, filtros e ordens na busca; favoritos
+- [x] Região de atendimento (cidades e bairros)
+- [x] Orçamento e agenda do profissional
+- [x] Painel do profissional, resposta às avaliações e fotos no chat
+- [x] Selo de perfil verificado
 
 **Conformidade legal (prioridade):**
 
 - [x] Registro de acessos (IP + data/hora) guardado por 6 meses, com limpeza automática — Marco Civil da Internet, art. 15
 - [ ] Perfil de administrador + denúncia e remoção de avaliações e fotos — Marco Civil, art. 19
-- [ ] LGPD (parte 2): limite de tentativas de login e limpeza automática de dados antigos
+- [x] Limite de tentativas de login (e de cadastro, senha e denúncias)
+- [ ] LGPD (parte 2): limpeza automática de dados antigos
 - [ ] Cancelamento revisado (direito de arrependimento) e resumo do pedido — CDC, art. 49
 - [ ] Canal de atendimento e dados da empresa (razão social, CNPJ) — Decreto nº 7.962/2013
 - [ ] Categorias de profissões regulamentadas (ex.: gás) com comprovação de habilitação
@@ -332,11 +397,11 @@ seed.py             -> popula o banco com dados de teste
 **Pensando no app de celular:**
 
 - [ ] Fotos de celular: suporte a HEIC e compressão automática
-- [ ] Paginação das listas (rolagem infinita)
+- [x] Paginação das listas (rolagem infinita)
 - [ ] Busca por localização via GPS (prestadores perto de mim), com consentimento específico
 - [ ] PostgreSQL + deploy em nuvem com HTTPS (API acessível pelo celular)
-- [ ] App mobile (React Native ou Flutter), com acessibilidade — Lei nº 13.146/2015
-- [ ] Notificações push (novo pedido, pedido aceito...)
+- [x] App mobile (React Native com Expo), com modo escuro e rótulos para leitor de tela — Lei nº 13.146/2015
+- [x] Notificações push (novo pedido, pedido aceito...)
 - [ ] Pagamentos via intermediador, sem guardar dados de cartão (PCI-DSS)
 
 **Cuidados de produto (sem código):** evitar regras que gerem vínculo empregatício (punição por
