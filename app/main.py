@@ -14,9 +14,11 @@ from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app import config
+from app.protecao import CabecalhosDeSeguranca, IpRealAtrasDoProxy, LimiteDeCorpo
 from app.registro_acesso import registrar_acesso
 from app.routers import (
-    agenda, auth, avaliacoes, categorias, cidades, equipe, favoritos, mensagens, notificacoes, pagamentos, painel,
+    agenda, auth, avaliacoes, categorias, cidades, email_conta, equipe, favoritos, mensagens, notificacoes, pagamentos,
+    painel,
     pedidos, prestadores, privacidade, seguranca, servicos, timeline, usuarios,
 )
 
@@ -34,13 +36,25 @@ app = FastAPI(
         "API do app **Home In Work**: conecta clientes a prestadores de serviço autônomos.\n\n"
         "Construída seguindo a LGPD (Lei nº 13.709/2018). Veja `GET /privacidade`."
     ),
-    version="0.29.0",
+    version="0.30.0",
+    # Em produção, a documentação interativa fica DESLIGADA: ela é um mapa de
+    # todas as rotas, ótimo para estudar e ótimo para quem quer atacar
+    docs_url=None if config.AMBIENTE == "producao" else "/docs",
+    redoc_url=None if config.AMBIENTE == "producao" else "/redoc",
+    openapi_url=None if config.AMBIENTE == "producao" else "/openapi.json",
 )
+
+# Middlewares: o ÚLTIMO adicionado é o primeiro a rodar. Ordem de execução:
+# descobre o IP real -> recusa corpo gigante -> põe os cabeçalhos de segurança
+app.add_middleware(CabecalhosDeSeguranca)
+app.add_middleware(LimiteDeCorpo)
+app.add_middleware(IpRealAtrasDoProxy)
 
 app.include_router(auth.router)
 app.include_router(usuarios.router)
 app.include_router(prestadores.router)
 app.include_router(privacidade.router)
+app.include_router(email_conta.router)
 app.include_router(categorias.router)
 app.include_router(cidades.router)
 app.include_router(servicos.router)

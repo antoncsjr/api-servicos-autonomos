@@ -21,7 +21,7 @@ from app import arquivos, config, limite, models, notificacoes
 from app.database import Base, get_db
 from app.main import app
 
-SENHA_PADRAO = "senha12345"
+SENHA_PADRAO = "Chave-Teste-2026"
 # Todo cadastro precisa dos dois aceites (LGPD)
 ACEITES_LGPD = {"aceite_termos_e_privacidade": True, "declara_maior_de_18": True}
 # E de cidade, estado e telefone (obrigatórios)
@@ -207,10 +207,11 @@ def levar_ate_em_andamento(client, pedido_id, headers_prestador, headers_cliente
     assert resposta.status_code == 200, resposta.text
 
 
-# Uma imagem PNG de 1x1 pixel, em bytes (para os testes de envio de foto)
-PNG_1PX = (
-    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
-    b"\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
+# Uma imagem PNG VÁLIDA de 1x1 pixel (a API abre cada foto com o Pillow e recusa
+# o que não é imagem de verdade). Já está "limpa": a API a grava com os mesmos bytes
+PNG_1PX = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+    "0000000d4944415478da63606060600000000500017aa857500000000049454e44ae426082"
 )
 MOTIVO_DETALHADO = "O chuveiro continua sem esquentar e a fiação ficou exposta na parede do banheiro"
 

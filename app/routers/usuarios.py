@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app import config, limite, models, schemas
 from app.database import get_db
+from app.routers.email_conta import mandar_confirmacao_do_cadastro
 from app.security import gerar_hash_senha
 
 router = APIRouter(tags=["Usuários"])
@@ -31,4 +32,6 @@ def cadastrar_usuario(dados: schemas.UsuarioCriar, request: Request, db: Session
     db.add(usuario)
     db.commit()       # grava de verdade no banco
     db.refresh(usuario)  # recarrega para pegar o id e a data gerados pelo banco
+    # Código para provar que o e-mail é mesmo da pessoa (POST /me/email/confirmar)
+    mandar_confirmacao_do_cadastro(db, usuario)
     return usuario

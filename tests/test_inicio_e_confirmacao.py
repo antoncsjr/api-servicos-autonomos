@@ -242,6 +242,6 @@ def test_nao_exclui_conta_com_pedido_em_disputa(client, pedido, prestador_logado
     preparar_aguardando(client, pedido["id"], headers_prestador, headers_cliente)
     contestar(client, pedido["id"], "O serviço não foi feito, a parede continua rachada", headers_cliente)
 
-    resposta = client.post("/me/excluir-conta", json={"senha": "senha12345"}, headers=headers_prestador)
+    resposta = client.post("/me/excluir-conta", json={"senha": "Chave-Teste-2026"}, headers=headers_prestador)
 
     assert resposta.status_code == 409

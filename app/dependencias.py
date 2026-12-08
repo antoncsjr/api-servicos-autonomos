@@ -33,12 +33,16 @@ def get_usuario_atual(
         detail="Token inválido ou expirado. Faça login novamente.",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    usuario_id = ler_token_acesso(token)
-    if usuario_id is None:
+    lido = ler_token_acesso(token)
+    if lido is None:
         raise erro_credenciais
+    usuario_id, versao_sessao = lido
     usuario = db.get(models.Usuario, usuario_id)
     # A conta pode ter sido excluída depois que o token foi criado
     if usuario is None or usuario.anonimizado_em is not None:
+        raise erro_credenciais
+    # A senha mudou depois que este token foi criado: ele não vale mais (security.py)
+    if versao_sessao != usuario.sessao_versao:
         raise erro_credenciais
     # Anota quem é, para o registro de acesso (app/registro_acesso.py)
     request.state.usuario_id = usuario.id

@@ -108,11 +108,15 @@ def corrigir_meus_dados(
     # exclude_unset: só os campos que a pessoa ENVIOU (os outros não mudam)
     alteracoes = dados.model_dump(exclude_unset=True)
 
-    novo_email = alteracoes.get("email")
+    # O e-mail NÃO se troca aqui: ele é a chave da conta (é para ele que vai o
+    # "esqueci a senha"). Trocar exige a senha e um código (veja email_conta.py).
+    # Mandar o MESMO e-mail (o formulário do app manda tudo) não é problema.
+    novo_email = alteracoes.pop("email", None)
     if novo_email and novo_email != usuario.email:
-        em_uso = db.scalar(select(models.Usuario).where(models.Usuario.email == novo_email))
-        if em_uso:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Este e-mail já está cadastrado")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Para trocar o e-mail, use \"Trocar e-mail\": pedimos sua senha e um código.",
+        )
 
     # Mudou a cidade OU o estado? A combinação precisa existir na lista do IBGE.
     # O que não veio na requisição é o que já está salvo (ex.: trocou só a cidade).
@@ -244,6 +248,8 @@ def excluir_minha_conta(
     usuario.verificado_em = None  # o selo era da pessoa, não da linha que sobra
     usuario.verificado_por_id = None
     usuario.anonimizado_em = agora_utc()
+    usuario.email_confirmado_em = None
+    db.execute(delete(models.CodigoEmail).where(models.CodigoEmail.usuario_id == usuario.id))
 
     # 2. Endereços e observações dos pedidos que a pessoa fez como cliente
     for pedido in db.scalars(select(models.Pedido).where(models.Pedido.cliente_id == usuario.id)):

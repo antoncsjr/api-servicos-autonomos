@@ -35,7 +35,7 @@ def test_requisicao_logada_registra_o_usuario(client, db, prestador_logado):
 def test_login_com_sucesso_registra_o_usuario(client, db, criar_usuario):
     usuario = criar_usuario(email="joao@teste.com")
 
-    client.post("/auth/login", data={"username": "joao@teste.com", "password": "senha12345"})
+    client.post("/auth/login", data={"username": "joao@teste.com", "password": "Chave-Teste-2026"})
 
     assert registros(db)[-1].usuario_id == usuario["id"]
 

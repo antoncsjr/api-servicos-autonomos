@@ -9,13 +9,14 @@ O Pydantic também valida tudo sozinho: e-mail inválido, preço negativo etc.
 import re
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import (
-    AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator,
+    AfterValidator, AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator,
 )
 
 from app import cidades, config
+from app.senhas import problema_da_senha
 from app.models import (
     MotivoDenuncia, PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
 )
@@ -31,13 +32,25 @@ class Token(BaseModel):
     expires_in: int
 
 
+def _senha_valida(senha: str) -> str:
+    problema = problema_da_senha(senha)
+    if problema:
+        raise ValueError(problema)
+    return senha
+
+
+# Senha NOVA (cadastro, troca, redefinição): mínimo 8, máximo 72 bytes, nada de
+# senha da lista das mais usadas. Regras em app/senhas.py.
+SenhaNova = Annotated[str, AfterValidator(_senha_valida), Field(description="Mínimo de 8 caracteres")]
+
+
 class TrocaSenha(BaseModel):
     """
     Pedimos a senha ATUAL de novo: se alguém pegar o celular desbloqueado da
     pessoa, não consegue trocar a senha (e roubar a conta) sem saber a atual.
     """
-    senha_atual: str
-    nova_senha: str = Field(min_length=8, description="Mínimo de 8 caracteres")
+    senha_atual: str = Field(max_length=200)
+    nova_senha: SenhaNova
 
 
 class EsqueciSenha(BaseModel):
@@ -52,7 +65,7 @@ class EsqueciSenha(BaseModel):
 class RedefinirSenha(BaseModel):
     email: str
     codigo: str = Field(pattern=r"^\d{6}$", description="Os 6 números que chegaram por e-mail")
-    nova_senha: str = Field(min_length=8, description="Mínimo de 8 caracteres")
+    nova_senha: SenhaNova
 
     @field_validator("email")
     @classmethod
@@ -139,7 +152,7 @@ class CidadeResposta(BaseModel):
 class UsuarioCriar(BaseModel):
     nome: str = Field(min_length=2, max_length=120)
     email: EmailStr
-    senha: str = Field(min_length=8, description="Mínimo de 8 caracteres")
+    senha: SenhaNova
     # Obrigatórios: quem oferece serviços é encontrado pela cidade, e quem
     # contrata mostra ao prestador de onde vem o pedido. O ENDEREÇO completo
     # não é pedido aqui: só no pedido, e só o prestador daquele pedido vê.
@@ -200,6 +213,21 @@ class UsuarioCriar(BaseModel):
         return valor
 
 
+class TrocaEmail(BaseModel):
+    """Trocar o e-mail exige a senha atual (o celular pode estar na mão de outra pessoa)."""
+    senha_atual: str = Field(max_length=200)
+    email_novo: EmailStr
+
+    @field_validator("email_novo")
+    @classmethod
+    def email_minusculo(cls, valor: str) -> str:
+        return normalizar_email(valor)
+
+
+class ConfirmarEmail(BaseModel):
+    codigo: str = Field(pattern=r"^\d{6}$", description="Os 6 números que chegaram por e-mail")
+
+
 class UsuarioAtualizar(BaseModel):
     """
     LGPD art. 18, III: direito de CORRIGIR dados.
@@ -214,7 +242,7 @@ class UsuarioAtualizar(BaseModel):
     telefone: str | None = None
     cidade: str | None = Field(None, max_length=100)
     uf: UF | None = None
-    bio: str | None = None
+    bio: str | None = Field(None, max_length=1000)
 
     @field_validator("email")
     @classmethod
@@ -270,6 +298,8 @@ class UsuarioResposta(BaseModel):
     eh_admin: bool = False
     verificado: bool = False  # selo de perfil verificado (só a equipe marca)
     verificado_em: datetime | None = None
+    # False até a pessoa digitar o código que mandamos para o e-mail (rotas /me/email)
+    email_confirmado: bool = False
     # Repare: NÃO existe campo de senha aqui. Ela nunca sai da API.
 
 

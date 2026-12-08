@@ -12,6 +12,12 @@ com a SECRET_KEY. Dentro dele vai o id do usuário e a data de validade.
 Ninguém consegue alterar o token sem a chave: se alterar, a assinatura não bate.
 Cole um token em https://jwt.io para ver o que tem dentro (não é segredo, só é assinado!).
 
+VERSÃO DA SESSÃO ("sv")
+Um JWT vale até expirar: mesmo depois de trocar a senha, um token roubado ainda
+funcionaria por até 30 minutos. Para fechar essa janela, cada conta tem um
+número (sessao_versao) que vai DENTRO do token. Trocou ou redefiniu a senha, o
+número sobe, e todo token com o número antigo é recusado na hora.
+
 REFRESH TOKEN
 É só um texto aleatório e longo (não é JWT). O servidor guarda o HASH dele no
 banco, e é isso que permite CANCELAR um refresh token (logout), coisa que não
@@ -42,19 +48,19 @@ def verificar_senha(senha: str, senha_hash: str) -> bool:
 
 
 # ---------- Access token (JWT) ----------
-def criar_token_acesso(usuario_id: int) -> str:
+def criar_token_acesso(usuario_id: int, versao_sessao: int = 0) -> str:
     expira_em = datetime.now(timezone.utc) + timedelta(minutes=config.MINUTOS_EXPIRACAO_TOKEN)
-    # "sub" (subject) = de quem é o token; "exp" = quando ele expira
-    dados = {"sub": str(usuario_id), "exp": expira_em}
+    # "sub" (subject) = de quem é o token; "sv" = versão da sessão; "exp" = quando expira
+    dados = {"sub": str(usuario_id), "sv": versao_sessao, "exp": expira_em}
     return jwt.encode(dados, config.SECRET_KEY, algorithm=config.ALGORITMO_JWT)
 
 
-def ler_token_acesso(token: str) -> int | None:
-    """Devolve o id do usuário dono do token, ou None se o token for inválido/expirado."""
+def ler_token_acesso(token: str) -> tuple[int, int] | None:
+    """Devolve (id do usuário, versão da sessão), ou None se o token for inválido/expirado."""
     try:
         dados = jwt.decode(token, config.SECRET_KEY, algorithms=[config.ALGORITMO_JWT])
-        return int(dados["sub"])
-    except (jwt.InvalidTokenError, KeyError, ValueError):
+        return int(dados["sub"]), int(dados.get("sv", 0))
+    except (jwt.InvalidTokenError, KeyError, ValueError, TypeError):
         return None
 
 

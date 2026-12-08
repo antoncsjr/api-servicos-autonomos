@@ -10,7 +10,7 @@ from tests.conftest import ACEITES_LGPD, AMANHA, LOCAL_E_CONTATO
 
 
 def cadastro(**campos):
-    return {"nome": "Ana", "email": "ana@teste.com", "senha": "senha12345",
+    return {"nome": "Ana", "email": "ana@teste.com", "senha": "Chave-Teste-2026",
             **LOCAL_E_CONTATO, **ACEITES_LGPD, **campos}
 
 

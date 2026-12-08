@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from app import config, models
 from app.database import SessionLocal
-from app.security import gerar_hash_senha
+from app.security import agora_utc, gerar_hash_senha
 
 SENHA_TESTE = "senha12345"
 
@@ -34,7 +34,9 @@ def buscar_ou_criar_usuario(db, email, **dados):
     if usuario:
         print(f"  já existe: {email}")
     else:
-        usuario = models.Usuario(email=email, senha_hash=gerar_hash_senha(SENHA_TESTE), **dados)
+        usuario = models.Usuario(
+            email=email, senha_hash=gerar_hash_senha(SENHA_TESTE), email_confirmado_em=agora_utc(), **dados,
+        )
         db.add(usuario)
         db.flush()  # manda para o banco agora, para o usuário ganhar um id
         print(f"  criado:    {email}")

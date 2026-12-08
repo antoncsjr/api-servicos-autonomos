@@ -51,7 +51,7 @@ def test_em_desenvolvimento_nada_trava(monkeypatch):
 def test_producao_com_chaves_de_exemplo_trava(monkeypatch):
     monkeypatch.setattr(config, "AMBIENTE", "producao")
     problemas = " ".join(config.problemas_de_producao())
-    for nome in ("SECRET_KEY", "PAGAMENTO_WEBHOOK_SEGREDO", "PROVEDOR_PAGAMENTO", "EMAIL_MODO"):
+    for nome in ("SECRET_KEY", "PAGAMENTO_WEBHOOK_SEGREDO", "PROVEDOR_PAGAMENTO", "EMAIL_MODO", "PROXIES_CONFIAVEIS"):
         assert nome in problemas
 
 
@@ -61,4 +61,5 @@ def test_producao_configurada_liga(monkeypatch):
     monkeypatch.setattr(config, "PAGAMENTO_WEBHOOK_SEGREDO", "segredo-real-do-provedor")
     monkeypatch.setattr(config, "PROVEDOR_PAGAMENTO", "mercadopago")
     monkeypatch.setattr(config, "EMAIL_MODO", "resend")
+    monkeypatch.setattr(config, "_PROXIES", "127.0.0.1")
     assert config.problemas_de_producao() == []

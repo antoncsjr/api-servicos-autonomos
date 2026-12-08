@@ -4,7 +4,7 @@
 def test_login_com_dados_corretos_devolve_token(client, criar_usuario):
     criar_usuario(email="joao@teste.com")
 
-    resposta = client.post("/auth/login", data={"username": "joao@teste.com", "password": "senha12345"})
+    resposta = client.post("/auth/login", data={"username": "joao@teste.com", "password": "Chave-Teste-2026"})
 
     assert resposta.status_code == 200
     corpo = resposta.json()
