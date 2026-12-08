@@ -8,12 +8,13 @@ e abra http://127.0.0.1:8000/docs para testar tudo pelo navegador.
 As tabelas NÃO são mais criadas aqui: quem cuida da estrutura do banco
 agora são as migrations do Alembic (pasta migrations/).
 """
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import config
+from app import config, lembretes
 from app.protecao import CabecalhosDeSeguranca, IpRealAtrasDoProxy, LimiteDeCorpo
 from app.registro_acesso import registrar_acesso
 from app.routers import (
@@ -28,7 +29,16 @@ _problemas = config.problemas_de_producao()
 if _problemas:
     raise RuntimeError("A API não pode ligar em produção:\n- " + "\n- ".join(_problemas))
 
+@asynccontextmanager
+async def ciclo_de_vida(_app):
+    """O que roda quando a API liga e desliga: o relógio dos lembretes de horário."""
+    lembretes.iniciar_relogio()
+    yield
+    lembretes.parar_relogio()
+
+
 app = FastAPI(
+    lifespan=ciclo_de_vida,
     # Dependência GLOBAL: roda em todas as rotas (Marco Civil, art. 15)
     dependencies=[Depends(registrar_acesso)],
     title="Home In Work",

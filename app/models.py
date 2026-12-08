@@ -313,6 +313,11 @@ class Pedido(Base):
     # horário ou quando o profissional avisa que vai levar mais tempo.
     # None = "a combinar" (segura 1 hora até os dois combinarem).
     duracao_minutos: Mapped[int | None] = mapped_column()
+    # Quando os lembretes de horário foram mandados (véspera e 1 hora antes).
+    # Vazio = ainda não. Servem para nunca lembrar duas vezes, e voltam a ficar
+    # vazios se os dois combinarem outro horário (veja app/lembretes.py).
+    lembrete_vespera_em: Mapped[datetime | None] = mapped_column(DateTime)
+    lembrete_uma_hora_em: Mapped[datetime | None] = mapped_column(DateTime)
     endereco: Mapped[str] = mapped_column(String(255))
     observacoes: Mapped[str | None] = mapped_column(Text)
     # "Foto" do preço no momento do pedido. Se o prestador mudar o preço do serviço
