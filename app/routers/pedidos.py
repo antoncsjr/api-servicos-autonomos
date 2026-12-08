@@ -23,8 +23,8 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.orm import Session, object_session
 
 from app import agenda, arquivos, config, models, notificacoes, schemas
 from app.database import get_db
@@ -98,7 +98,20 @@ def para_resposta(pedido: models.Pedido, usuario: models.Usuario) -> schemas.Ped
     resposta.arquivado_em = (
         pedido.arquivado_cliente_em if usuario.id == pedido.cliente_id else pedido.arquivado_prestador_em
     )
+    if usuario.id == pedido.prestador_id:
+        # O profissional vê como outros profissionais avaliaram este cliente
+        resposta.reputacao_cliente = reputacao_do_cliente(object_session(pedido), pedido.cliente_id)
+    else:
+        resposta.nota_cliente = None  # o cliente não vê a nota que recebeu em cada pedido
     return resposta
+
+
+def reputacao_do_cliente(db: Session, cliente_id: int) -> schemas.ReputacaoCliente:
+    media, total = db.execute(
+        select(func.avg(models.Pedido.nota_cliente), func.count(models.Pedido.nota_cliente))
+        .where(models.Pedido.cliente_id == cliente_id, models.Pedido.nota_cliente.is_not(None))
+    ).one()
+    return schemas.ReputacaoCliente(media=round(float(media), 1) if media is not None else None, total=total)
 
 
 # Só pedido TERMINADO pode sair da lista: um pedido em andamento precisa

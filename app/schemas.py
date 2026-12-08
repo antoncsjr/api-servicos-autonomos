@@ -713,6 +713,28 @@ class PedidoResposta(BaseModel):
     # Entre aspas porque AvaliacaoResposta só é definida mais abaixo no arquivo
     # (o model_rebuild() no final resolve isso).
     avaliacao: "AvaliacaoResposta | None" = None
+    # Só para o PROFISSIONAL do pedido (para o cliente, sempre vazios):
+    # a nota que ele deu ao cliente neste pedido e a reputação geral do cliente
+    nota_cliente: int | None = None
+    reputacao_cliente: "ReputacaoCliente | None" = None
+
+
+class ReputacaoCliente(BaseModel):
+    """Como outros profissionais avaliaram este cliente (média e quantas notas)."""
+    media: float | None
+    total: int
+
+
+class AvaliacaoClienteCriar(BaseModel):
+    nota: int = Field(ge=1, le=5, description="De 1 a 5: como foi atender este cliente")
+
+
+class NotaComoCliente(BaseModel):
+    """Na exportação de dados: cada nota que a pessoa recebeu de um profissional."""
+    model_config = ConfigDict(from_attributes=True)
+    pedido_id: int
+    nota: int
+    avaliado_em: datetime | None
 
 
 # ---------- Avaliação ----------
@@ -1153,6 +1175,7 @@ class ExportacaoDados(BaseModel):
     pedidos: list[PedidoResposta]
     avaliacoes_feitas: list[AvaliacaoResposta]
     avaliacoes_recebidas: list[AvaliacaoResposta]
+    notas_recebidas_como_cliente: list[NotaComoCliente] = []
     mensagens_enviadas: list[MensagemResposta]
     avisos_recebidos: list[NotificacaoResposta] = []
     # Quantos celulares recebem push (o endereço em si é técnico e não ajuda a pessoa)
