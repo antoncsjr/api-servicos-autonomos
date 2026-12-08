@@ -376,6 +376,8 @@ class Pedido(Base):
     concluido_em: Mapped[datetime | None] = mapped_column(DateTime)
     # True = concluído porque o cliente não respondeu no prazo
     concluido_automaticamente: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Quando o cliente foi lembrado de avaliar (1 dia depois de concluir, uma vez só)
+    lembrete_avaliar_em: Mapped[datetime | None] = mapped_column(DateTime)
     # "Tirar da lista" (Histórico): cada lado decide por si. O cliente tirar
     # da lista dele não mexe na lista do prestador, e vice-versa.
     arquivado_cliente_em: Mapped[datetime | None] = mapped_column(DateTime)
