@@ -632,9 +632,8 @@ MAXIMO_CIDADES_ATENDIDAS = 30
 
 # ---------- Agenda ----------
 class FaixaAgenda(BaseModel):
-    """Ex.: {"dia_semana": 0, "inicio": 8, "fim": 12} = segunda, das 8h às 12h."""
+    """Ex.: {"inicio": 8, "fim": 12} = das 8h às 12h (vale para todos os dias marcados)."""
     model_config = ConfigDict(from_attributes=True)
-    dia_semana: int = Field(ge=0, le=6, description="0 = segunda ... 6 = domingo")
     inicio: int = Field(ge=0, le=23, validation_alias=AliasChoices("inicio", "hora_inicio"))
     fim: int = Field(ge=1, le=24, validation_alias=AliasChoices("fim", "hora_fim"))
 
@@ -646,21 +645,24 @@ class FaixaAgenda(BaseModel):
 
 
 class AgendaDados(BaseModel):
-    faixas: list[FaixaAgenda] = Field(default=[], max_length=28)
-    folgas: list[date] = Field(default=[], max_length=60, description="Dias em que não atende")
+    """
+    A agenda é um CALENDÁRIO: o profissional marca os dias em que vai atender
+    ("dias") e diz o horário uma vez só ("faixas"), que vale para todos eles.
+    Faixas vazias = agenda desligada (o cliente escolhe qualquer horário).
+    """
+    faixas: list[FaixaAgenda] = Field(default=[], max_length=4)
+    dias: list[date] = Field(default=[], max_length=200, description="Dias em que atende")
 
     @model_validator(mode="after")
     def _sem_sobrepor(self):
-        # Duas faixas no mesmo dia não podem se cruzar (ex.: 8-12 e 10-14)
-        por_dia: dict[int, list[FaixaAgenda]] = {}
-        for faixa in self.faixas:
-            por_dia.setdefault(faixa.dia_semana, []).append(faixa)
-        for faixas in por_dia.values():
-            faixas.sort(key=lambda f: f.inicio)
-            for antes, depois in zip(faixas, faixas[1:]):
-                if depois.inicio < antes.fim:
-                    raise ValueError("Duas faixas do mesmo dia estão se cruzando")
-        self.folgas = sorted(set(self.folgas))
+        # Duas faixas não podem se cruzar (ex.: 8-12 e 10-14)
+        self.faixas.sort(key=lambda f: f.inicio)
+        for antes, depois in zip(self.faixas, self.faixas[1:]):
+            if depois.inicio < antes.fim:
+                raise ValueError("Duas faixas de horário estão se cruzando")
+        self.dias = sorted(set(self.dias))
+        if self.dias and not self.faixas:
+            raise ValueError("Escolha o horário de atendimento")
         return self
 
 
