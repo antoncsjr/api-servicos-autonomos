@@ -134,32 +134,48 @@ def criar_pedido(
     # não diz QUEM bloqueou, para não expor a decisão da outra pessoa.
     if ha_bloqueio(db, cliente.id, servico.prestador_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível fazer pedidos para este profissional.")
-    # Quem montou a agenda só recebe pedidos nos horários livres dela
-    # (o trabalho precisa CABER inteiro: um serviço de dia inteiro não começa às 16h)
-    if agenda.tem_agenda(db, servico.prestador_id) and not agenda.horario_disponivel(
-        db, servico.prestador_id, dados.data_desejada, servico.duracao_minutos,
-    ):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "Este horário não está livre na agenda do profissional. Escolha outro horário.",
-        )
     # A taxa é calculada AGORA e fica gravada: o prestador vê exatamente
     # quanto vai receber antes de aceitar
     percentual, taxa, valor_prestador = calcular_valores(servico.preco)
 
-    pedido = models.Pedido(
-        **dados.model_dump(),
-        cliente_id=cliente.id,
-        prestador_id=servico.prestador_id,
-        preco_no_pedido=servico.preco,  # congela o preço atual
-        duracao_minutos=servico.duracao_minutos,  # e a duração (None = a combinar)
-        taxa_percentual=percentual,
-        valor_taxa=taxa,
-        valor_prestador=valor_prestador,
-        status=models.StatusPedido.PENDENTE,
-    )
-    db.add(pedido)
-    db.commit()
+    # O pedido RESERVA o horário assim que é feito (mesmo antes da resposta):
+    # outro cliente não consegue pedir o mesmo horário. Recusou ou cancelou,
+    # o horário fica livre de novo. A trava garante que, se dois clientes
+    # pedirem ao mesmo tempo, só o primeiro consegue.
+    with agenda.trava_da_agenda(servico.prestador_id):
+        if agenda.tem_agenda(db, servico.prestador_id):
+            # Com agenda: só nos horários livres dela (e o trabalho precisa
+            # CABER inteiro: um serviço de dia inteiro não começa às 16h)
+            if not agenda.horario_disponivel(
+                db, servico.prestador_id, dados.data_desejada, servico.duracao_minutos,
+            ):
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    "Este horário não está livre na agenda do profissional. Escolha outro horário.",
+                )
+        # Sem agenda: qualquer horário, desde que não bata em outro pedido.
+        # A mensagem não conta QUEM pediu (é de outro cliente).
+        elif agenda.choca_com_outro_pedido(
+            db, servico.prestador_id, dados.data_desejada, agenda.duracao_de(servico.duracao_minutos),
+        ):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Este horário já está reservado com este profissional. Escolha outro horário.",
+            )
+
+        pedido = models.Pedido(
+            **dados.model_dump(),
+            cliente_id=cliente.id,
+            prestador_id=servico.prestador_id,
+            preco_no_pedido=servico.preco,  # congela o preço atual
+            duracao_minutos=servico.duracao_minutos,  # e a duração (None = a combinar)
+            taxa_percentual=percentual,
+            valor_taxa=taxa,
+            valor_prestador=valor_prestador,
+            status=models.StatusPedido.PENDENTE,
+        )
+        db.add(pedido)
+        db.commit()
     db.refresh(pedido)
     notificacoes.avisar(
         db, pedido.prestador, "novo_pedido", "Novo pedido!",
@@ -688,15 +704,21 @@ def responder_horario(
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível aceitar este horário.")
         if pedido.horario_proposto <= datetime.now():
             raise HTTPException(status.HTTP_409_CONFLICT, "Esse horário já passou. Peça outro ao profissional.")
-        # Entre a proposta e a resposta, outro cliente pode ter pegado o horário
-        if agenda.choca_com_outro_pedido(
-            db, pedido.prestador_id, pedido.horario_proposto, pedido.duracao_proposta, pedido.id,
-        ):
-            raise HTTPException(
-                status.HTTP_409_CONFLICT, "Esse horário acabou de ser ocupado. Peça outro ao profissional pelo chat.",
-            )
-        pedido.data_desejada = pedido.horario_proposto
-        pedido.duracao_minutos = pedido.duracao_proposta
+        # Entre a proposta e a resposta, outro cliente pode ter pegado o horário.
+        # Mesma trava do pedido novo: conferir e reservar de uma vez só.
+        with agenda.trava_da_agenda(pedido.prestador_id):
+            if agenda.choca_com_outro_pedido(
+                db, pedido.prestador_id, pedido.horario_proposto, pedido.duracao_proposta, pedido.id,
+            ):
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    "Esse horário acabou de ser ocupado. Peça outro ao profissional pelo chat.",
+                )
+            pedido.data_desejada = pedido.horario_proposto
+            pedido.duracao_minutos = pedido.duracao_proposta
+            pedido.horario_aceito = True
+            pedido.horario_respondido_em = agora_utc()
+            db.commit()
         tipo, titulo, texto = (
             "horario_aceito", "Horário combinado!",
             "{quem} aceitou o novo horário de \"{servico}\".",
@@ -736,14 +758,14 @@ def estender_tempo(
     nova = agenda.duracao_de(pedido.duracao_minutos) + dados.minutos
     if nova > agenda.DURACAO_MAXIMA:
         raise HTTPException(status.HTTP_409_CONFLICT, "Um pedido pode ocupar no máximo 12 horas")
-    if agenda.choca_com_outro_pedido(db, pedido.prestador_id, pedido.data_desejada, nova, pedido.id):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "Mais tempo bateria em outro pedido seu. Combine com o outro cliente antes.",
-        )
-
-    pedido.duracao_minutos = nova
-    db.commit()
+    with agenda.trava_da_agenda(pedido.prestador_id):
+        if agenda.choca_com_outro_pedido(db, pedido.prestador_id, pedido.data_desejada, nova, pedido.id):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Mais tempo bateria em outro pedido seu. Combine com o outro cliente antes.",
+            )
+        pedido.duracao_minutos = nova
+        db.commit()
     db.refresh(pedido)
     notificacoes.avisar(
         db, pedido.cliente, "tempo_estendido", "O serviço vai levar mais tempo",

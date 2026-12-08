@@ -97,7 +97,16 @@ def horarios_livres(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Serviço não encontrado")
         duracao = servico.duracao_minutos
     if not agenda.tem_agenda(db, prestador.id):
-        return schemas.HorariosLivres(tem_agenda=False, dias=[])
+        # Sem agenda, o cliente escolhe a hora; mas as que já foram pedidas
+        # (esperando resposta ou aceitas) vêm marcadas como reservadas
+        return schemas.HorariosLivres(
+            tem_agenda=False,
+            dias=[],
+            reservados=[
+                schemas.DiaLivre(data=dia, horarios=[agenda.texto_hora(m) for m in minutos])
+                for dia, minutos in agenda.horarios_reservados(db, prestador.id, duracao)
+            ],
+        )
     return schemas.HorariosLivres(
         tem_agenda=True,
         dias=[
