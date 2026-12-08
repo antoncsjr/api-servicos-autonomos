@@ -31,6 +31,22 @@ def primeiro_nome(usuario: models.Usuario) -> str:
     return usuario.nome.split()[0] if usuario.nome else "Alguém"
 
 
+# Avisos OPCIONAIS: tipo -> a preferência (coluna do Usuario) que liga o push dele.
+# Tipo fora desta lista = essencial (pedido, pagamento, conta): push sempre.
+PREFERENCIA_DO_TIPO = {
+    "mensagem": "push_mensagens",
+    "lembrete_horario": "push_lembretes",
+    "lembrete_avaliar": "push_lembretes",
+    "avaliacao_respondida": "push_avaliacoes",
+}
+
+
+def quer_push(para: models.Usuario, tipo: str) -> bool:
+    """A pessoa quer que este tipo de aviso faça o celular tocar?"""
+    preferencia = PREFERENCIA_DO_TIPO.get(tipo)
+    return preferencia is None or bool(getattr(para, preferencia))
+
+
 def avisar(
     db: Session,
     para: models.Usuario,
@@ -50,7 +66,8 @@ def avisar(
     db.commit()
 
     tokens = db.scalars(select(models.AparelhoPush.token).where(models.AparelhoPush.usuario_id == para.id)).all()
-    if tokens and config.PUSH_ATIVO:
+    # O aviso fica no sininho de qualquer jeito; só o push respeita a preferência
+    if tokens and config.PUSH_ATIVO and quer_push(para, tipo):
         mensagens = [
             {
                 "to": token,

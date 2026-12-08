@@ -129,6 +129,14 @@ class NotificacaoResposta(BaseModel):
     lida_em: datetime | None
 
 
+class PreferenciasDeAvisos(BaseModel):
+    """Quais avisos opcionais fazem o celular tocar (os essenciais chegam sempre)."""
+    model_config = ConfigDict(from_attributes=True)
+    push_mensagens: bool
+    push_lembretes: bool
+    push_avaliacoes: bool
+
+
 class NotificacoesNaoLidas(BaseModel):
     total: int
 
