@@ -7,11 +7,11 @@ Por que separar dos models?
 O Pydantic também valida tudo sozinho: e-mail inválido, preço negativo etc.
 """
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app import cidades, config
 from app.models import (
@@ -579,6 +579,50 @@ class CidadeUF(BaseModel):
 MAXIMO_CIDADES_ATENDIDAS = 30
 
 
+# ---------- Agenda ----------
+class FaixaAgenda(BaseModel):
+    """Ex.: {"dia_semana": 0, "inicio": 8, "fim": 12} = segunda, das 8h às 12h."""
+    model_config = ConfigDict(from_attributes=True)
+    dia_semana: int = Field(ge=0, le=6, description="0 = segunda ... 6 = domingo")
+    inicio: int = Field(ge=0, le=23, validation_alias=AliasChoices("inicio", "hora_inicio"))
+    fim: int = Field(ge=1, le=24, validation_alias=AliasChoices("fim", "hora_fim"))
+
+    @model_validator(mode="after")
+    def _fim_depois_do_inicio(self):
+        if self.fim <= self.inicio:
+            raise ValueError("O horário final precisa ser depois do inicial")
+        return self
+
+
+class AgendaDados(BaseModel):
+    faixas: list[FaixaAgenda] = Field(default=[], max_length=28)
+    folgas: list[date] = Field(default=[], max_length=60, description="Dias em que não atende")
+
+    @model_validator(mode="after")
+    def _sem_sobrepor(self):
+        # Duas faixas no mesmo dia não podem se cruzar (ex.: 8-12 e 10-14)
+        por_dia: dict[int, list[FaixaAgenda]] = {}
+        for faixa in self.faixas:
+            por_dia.setdefault(faixa.dia_semana, []).append(faixa)
+        for faixas in por_dia.values():
+            faixas.sort(key=lambda f: f.inicio)
+            for antes, depois in zip(faixas, faixas[1:]):
+                if depois.inicio < antes.fim:
+                    raise ValueError("Duas faixas do mesmo dia estão se cruzando")
+        self.folgas = sorted(set(self.folgas))
+        return self
+
+
+class DiaLivre(BaseModel):
+    data: date
+    horas: list[int]
+
+
+class HorariosLivres(BaseModel):
+    tem_agenda: bool  # False = o profissional não montou a agenda: qualquer horário vale
+    dias: list[DiaLivre]
+
+
 class AreaAtendimentoDados(BaseModel):
     """Onde o profissional atende: cidades extras + bairros/regiões em texto livre."""
     cidades: list[CidadeUF] = Field(default=[], max_length=MAXIMO_CIDADES_ATENDIDAS)
@@ -792,6 +836,7 @@ class ExportacaoDados(BaseModel):
     # entram: revelariam quem denunciou e o colocariam em risco (segurança de terceiros).
     denuncias_feitas: list["DenunciaFeita"] = []
     favoritos: list[PrestadorResumo] = []
+    agenda: "AgendaDados | None" = None
     area_atendimento: AreaAtendimentoDados | None = None
     bloqueios: list["BloqueioResposta"] = []
     sessoes_ativas: int

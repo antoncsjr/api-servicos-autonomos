@@ -13,11 +13,11 @@ Relacionamentos:
     Pedido              1 ── 1 Pagamento   (o dinheiro do pedido: retido, liberado ou devolvido)
 """
 import enum
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
-    CheckConstraint, DateTime, Enum, ForeignKey, Numeric, String, Text, UniqueConstraint,
+    CheckConstraint, Date, DateTime, Enum, ForeignKey, Numeric, String, Text, UniqueConstraint,
     false, func, select, true,
 )
 from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
@@ -561,6 +561,31 @@ class AreaAtendimento(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
     cidade: Mapped[str] = mapped_column(String(100))
     uf: Mapped[str] = mapped_column(String(2))
+
+
+class HorarioAtendimento(Base):
+    """
+    Uma faixa da agenda semanal do profissional. Ex.: segunda das 8h às 12h.
+    Pode ter mais de uma faixa no mesmo dia (8h-12h e 14h-18h, com almoço no meio).
+    Horas inteiras: o cliente escolhe "às 9h", "às 10h"... (como no app).
+    """
+    __tablename__ = "horarios_atendimento"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    dia_semana: Mapped[int] = mapped_column()  # 0 = segunda ... 6 = domingo (como o Python)
+    hora_inicio: Mapped[int] = mapped_column()  # 8 = a partir das 8h
+    hora_fim: Mapped[int] = mapped_column()  # 12 = o último horário é 11h (termina às 12h)
+
+
+class Folga(Base):
+    """Um dia em que o profissional NÃO atende (feriado, viagem, consulta...)."""
+    __tablename__ = "folgas"
+    __table_args__ = (UniqueConstraint("usuario_id", "data", name="folga_unica"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    data: Mapped[date] = mapped_column(Date)
 
 
 class Favorito(Base):

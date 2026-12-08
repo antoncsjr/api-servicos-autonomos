@@ -1,0 +1,76 @@
+"""
+Agenda do profissional (as regras ficam em app/agenda.py).
+
+- GET/PUT /me/agenda                    -> o profissional vê e monta a agenda dele
+- GET     /prestadores/{id}/horarios-livres -> o cliente vê os horários livres (público)
+"""
+from datetime import datetime
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app import agenda, models, schemas
+from app.database import get_db
+from app.dependencias import get_usuario_atual
+from app.routers.prestadores import buscar_prestador_publico
+
+router = APIRouter(tags=["Agenda"])
+
+
+def agenda_de(db: Session, usuario_id: int) -> schemas.AgendaDados:
+    faixas = db.scalars(
+        select(models.HorarioAtendimento)
+        .where(models.HorarioAtendimento.usuario_id == usuario_id)
+        .order_by(models.HorarioAtendimento.dia_semana, models.HorarioAtendimento.hora_inicio)
+    ).all()
+    # Só as folgas de hoje em diante: as passadas não interessam mais
+    folgas = db.scalars(
+        select(models.Folga.data)
+        .where(models.Folga.usuario_id == usuario_id, models.Folga.data >= datetime.now().date())
+        .order_by(models.Folga.data)
+    ).all()
+    return schemas.AgendaDados(faixas=[schemas.FaixaAgenda.model_validate(f) for f in faixas], folgas=folgas)
+
+
+@router.get("/me/agenda", response_model=schemas.AgendaDados, tags=["Minha conta"])
+def minha_agenda(eu: models.Usuario = Depends(get_usuario_atual), db: Session = Depends(get_db)):
+    return agenda_de(db, eu.id)
+
+
+@router.put("/me/agenda", response_model=schemas.AgendaDados, tags=["Minha conta"])
+def salvar_agenda(
+    dados: schemas.AgendaDados,
+    eu: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    PUT = substitui a agenda inteira. Mandar "faixas" vazia DESLIGA a agenda:
+    o cliente volta a poder escolher qualquer horário.
+    Pedidos já feitos não mudam: a agenda vale para os pedidos NOVOS.
+    """
+    db.execute(delete(models.HorarioAtendimento).where(models.HorarioAtendimento.usuario_id == eu.id))
+    db.execute(delete(models.Folga).where(models.Folga.usuario_id == eu.id))
+    for faixa in dados.faixas:
+        db.add(models.HorarioAtendimento(
+            usuario_id=eu.id, dia_semana=faixa.dia_semana, hora_inicio=faixa.inicio, hora_fim=faixa.fim,
+        ))
+    for dia in dados.folgas:
+        db.add(models.Folga(usuario_id=eu.id, data=dia))
+    db.commit()
+    return agenda_de(db, eu.id)
+
+
+@router.get("/prestadores/{prestador_id}/horarios-livres", response_model=schemas.HorariosLivres, tags=["Perfil do prestador"])
+def horarios_livres(prestador_id: int, db: Session = Depends(get_db)):
+    """
+    Os horários livres dos próximos 14 dias (a partir de amanhã).
+    Pública, como o perfil: mostra só "livre", nunca de quem é o pedido que ocupa.
+    """
+    prestador = buscar_prestador_publico(prestador_id, db)
+    if not agenda.tem_agenda(db, prestador.id):
+        return schemas.HorariosLivres(tem_agenda=False, dias=[])
+    return schemas.HorariosLivres(
+        tem_agenda=True,
+        dias=[schemas.DiaLivre(data=dia, horas=horas) for dia, horas in agenda.horarios_livres(db, prestador.id)],
+    )

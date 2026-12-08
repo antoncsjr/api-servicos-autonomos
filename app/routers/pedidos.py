@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app import arquivos, config, models, notificacoes, schemas
+from app import agenda, arquivos, config, models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import exigir_cadastro_completo, get_usuario_atual
 from app.pagamentos import calcular_valores, esta_pago, sincronizar_pagamentos
@@ -120,6 +120,14 @@ def criar_pedido(
     # não diz QUEM bloqueou, para não expor a decisão da outra pessoa.
     if ha_bloqueio(db, cliente.id, servico.prestador_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível fazer pedidos para este profissional.")
+    # Quem montou a agenda só recebe pedidos nos horários livres dela
+    if agenda.tem_agenda(db, servico.prestador_id) and not agenda.horario_disponivel(
+        db, servico.prestador_id, dados.data_desejada,
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Este horário não está livre na agenda do profissional. Escolha outro horário.",
+        )
     # A taxa é calculada AGORA e fica gravada: o prestador vê exatamente
     # quanto vai receber antes de aceitar
     percentual, taxa, valor_prestador = calcular_valores(servico.preco)
