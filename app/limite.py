@@ -35,6 +35,8 @@ CODIGO_RECUPERACAO_POR_EMAIL = (5, 15 * 60)  # chutes do código de 6 dígitos
 CODIGO_EMAIL_ENVIO_POR_USUARIO = (5, 60 * 60)  # códigos de e-mail pedidos por hora
 CODIGO_EMAIL_POR_USUARIO = (5, 15 * 60)  # chutes do código de confirmação de e-mail
 TROCA_EMAIL_SENHA_POR_USUARIO = (5, 15 * 60)  # senhas erradas ao pedir troca de e-mail
+CHAMADO_POR_USUARIO = (5, 24 * 60 * 60)  # mensagens à equipe por dia ("Fale com a gente")
+CHAMADO_POR_IP = (5, 60 * 60)  # sem login: por hora, do mesmo lugar (evita spam)
 
 _baldes: dict[str, deque[float]] = defaultdict(deque)
 # Duas requisições ao mesmo tempo não podem bagunçar o mesmo balde

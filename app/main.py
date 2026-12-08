@@ -20,7 +20,7 @@ from app.registro_acesso import registrar_acesso
 from app.routers import (
     agenda, auth, avaliacoes, categorias, cidades, email_conta, equipe, favoritos, ganhos, mensagens, notificacoes,
     pagamentos, painel,
-    pedidos, prestadores, privacidade, seguranca, servicos, timeline, usuarios,
+    pedidos, prestadores, privacidade, seguranca, servicos, suporte, timeline, usuarios,
 )
 
 # Em produção, chaves de exemplo = a API nem liga (melhor parar aqui do que
@@ -80,6 +80,7 @@ app.include_router(agenda.router)
 app.include_router(painel.router)
 app.include_router(ganhos.router)
 app.include_router(equipe.router)
+app.include_router(suporte.router)
 
 # Deixa as fotos enviadas acessíveis em http://127.0.0.1:8000/uploads/<arquivo>
 Path("uploads").mkdir(exist_ok=True)
