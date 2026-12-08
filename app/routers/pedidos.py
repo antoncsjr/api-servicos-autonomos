@@ -261,6 +261,45 @@ def iniciar_com_codigo(
     return para_resposta(pedido, prestador)
 
 
+async def conferir_texto_e_fotos(
+    texto: str, fotos: list[UploadFile], minimo_fotos: int, pedido_de_mais_texto: str,
+) -> tuple[str, list[tuple[bytes, str]]]:
+    """
+    Regras da contestação E da resposta (as mesmas para os dois lados):
+    - texto bem explicado ("  ruim  " não serve);
+    - fotos válidas, no máximo 5. Conferimos TODAS antes de gravar qualquer uma:
+      se a 3ª for inválida, nenhuma fica perdida no disco.
+    Devolve o texto arrumado e as imagens já lidas (conteúdo, extensão).
+    """
+    texto = " ".join(texto.split())
+    if len(texto) < config.MOTIVO_MINIMO:
+        faltam = config.MOTIVO_MINIMO - len(texto)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{pedido_de_mais_texto} (faltam {faltam} caracteres).")
+    if len(texto) > config.MOTIVO_MAXIMO:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, f"O texto pode ter no máximo {config.MOTIVO_MAXIMO} caracteres.",
+        )
+
+    fotos = [f for f in fotos if f.filename]  # o app às vezes manda campo vazio
+    if len(fotos) < minimo_fotos:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Envie pelo menos 1 foto que mostre o problema. Ela é a prova para a análise.",
+        )
+    if len(fotos) > config.MAXIMO_FOTOS_CONTESTACAO:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, f"Envie no máximo {config.MAXIMO_FOTOS_CONTESTACAO} fotos.",
+        )
+    return texto, [await arquivos.ler_imagem(foto) for foto in fotos]
+
+
+def guardar_fotos(pedido: models.Pedido, imagens: list[tuple[bytes, str]], lado: str) -> None:
+    for conteudo, extensao in imagens:
+        pedido.fotos_contestacao.append(
+            models.FotoContestacao(arquivo=arquivos.salvar_imagem_privada(conteudo, extensao), lado=lado)
+        )
+
+
 @router.post("/{pedido_id}/contestar", response_model=schemas.PedidoResposta)
 async def contestar(
     pedido_id: int,
@@ -291,39 +330,11 @@ async def contestar(
             "Só dá para contestar enquanto o pedido aguarda a sua confirmação",
         )
 
-    # 1. Motivo bem explicado ("  ruim  " não serve)
-    motivo = " ".join(motivo.split())
-    if len(motivo) < config.MOTIVO_MINIMO:
-        faltam = config.MOTIVO_MINIMO - len(motivo)
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            f"Explique melhor o problema: o que não foi feito ou ficou errado, e como está agora "
-            f"(faltam {faltam} caracteres).",
-        )
-    if len(motivo) > config.MOTIVO_MAXIMO:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, f"O motivo pode ter no máximo {config.MOTIVO_MAXIMO} caracteres.",
-        )
-
-    # 2. Fotos: pelo menos 1, no máximo 5. Conferimos TODAS antes de gravar
-    # qualquer uma: se a 3ª for inválida, nenhuma fica perdida no disco.
-    fotos = [f for f in fotos if f.filename]  # o app às vezes manda campo vazio
-    if not fotos:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            "Envie pelo menos 1 foto que mostre o problema. Ela é a prova para a análise.",
-        )
-    if len(fotos) > config.MAXIMO_FOTOS_CONTESTACAO:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            f"Envie no máximo {config.MAXIMO_FOTOS_CONTESTACAO} fotos.",
-        )
-    imagens = [await arquivos.ler_imagem(foto) for foto in fotos]
-
-    for conteudo, extensao in imagens:
-        pedido.fotos_contestacao.append(
-            models.FotoContestacao(arquivo=arquivos.salvar_imagem_privada(conteudo, extensao))
-        )
+    motivo, imagens = await conferir_texto_e_fotos(
+        motivo, fotos, minimo_fotos=1,
+        pedido_de_mais_texto="Explique melhor o problema: o que não foi feito ou ficou errado, e como está agora",
+    )
+    guardar_fotos(pedido, imagens, lado="cliente")
     pedido.status = models.StatusPedido.EM_DISPUTA
     pedido.motivo_contestacao = motivo
     pedido.contestado_em = agora_utc()
@@ -336,6 +347,46 @@ async def contestar(
         pedido,
     )
     return para_resposta(pedido, cliente)
+
+
+@router.post("/{pedido_id}/responder-contestacao", response_model=schemas.PedidoResposta)
+async def responder_contestacao(
+    pedido_id: int,
+    resposta: str = Form("", description=f"A versão do prestador (mínimo {config.MOTIVO_MINIMO} caracteres)"),
+    fotos: list[UploadFile] = File([], description=f"Até {config.MAXIMO_FOTOS_CONTESTACAO} fotos (opcional)"),
+    prestador: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    O OUTRO LADO: o prestador explica a versão dele (ex.: "o vazamento é de outro
+    cano, fora do que foi combinado") e pode mandar fotos do serviço pronto.
+
+    Uma resposta só, e ela não muda depois: assim nenhum dos dois "reescreve a
+    história" no meio da análise. Para conversar, existe o chat.
+    Fotos são opcionais aqui: o prestador pode não ter mais acesso ao local.
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, prestador, db)
+    exigir_papel(pedido, prestador, PRESTADOR)
+    if pedido.status != models.StatusPedido.EM_DISPUTA:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Só dá para responder enquanto o pedido está em disputa")
+    if pedido.respondido_em is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Você já respondeu a esta contestação. Use o chat para conversar.")
+
+    resposta, imagens = await conferir_texto_e_fotos(
+        resposta, fotos, minimo_fotos=0,
+        pedido_de_mais_texto="Explique melhor a sua versão: o que foi feito e por que está certo",
+    )
+    guardar_fotos(pedido, imagens, lado="prestador")
+    pedido.resposta_contestacao = resposta
+    pedido.respondido_em = agora_utc()
+    db.commit()
+    db.refresh(pedido)
+    notificacoes.avisar(
+        db, pedido.cliente, "contestacao_respondida", "Contestação respondida",
+        f"{notificacoes.primeiro_nome(prestador)} respondeu sobre \"{pedido.servico.titulo}\". Veja no app.",
+        pedido,
+    )
+    return para_resposta(pedido, prestador)
 
 
 @router.get("/{pedido_id}/contestacao/fotos/{foto_id}", response_class=FileResponse)
