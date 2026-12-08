@@ -26,6 +26,7 @@ def test_papel_e_decidido_pelo_pedido():
     (S.PENDENTE, S.CANCELADO, CLIENTE),
     (S.ACEITO, S.EM_ANDAMENTO, PRESTADOR),
     (S.ACEITO, S.CANCELADO, CLIENTE),
+    (S.ACEITO, S.CANCELADO, PRESTADOR),                     # imprevisto: com motivo
     (S.EM_ANDAMENTO, S.AGUARDANDO_CONFIRMACAO, PRESTADOR),  # "terminei"
     (S.AGUARDANDO_CONFIRMACAO, S.CONCLUIDO, CLIENTE),       # "ficou pronto"
     (S.AGUARDANDO_CONFIRMACAO, S.EM_DISPUTA, CLIENTE),      # "tenho um problema"
