@@ -16,11 +16,12 @@ O passo a passo justo (veja app/regras_pedido.py e app/pagamentos.py):
 import secrets
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app import config, models, notificacoes, schemas
+from app import arquivos, config, models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import exigir_cadastro_completo, get_usuario_atual
 from app.pagamentos import calcular_valores, esta_pago, sincronizar_pagamentos
@@ -261,16 +262,26 @@ def iniciar_com_codigo(
 
 
 @router.post("/{pedido_id}/contestar", response_model=schemas.PedidoResposta)
-def contestar(
+async def contestar(
     pedido_id: int,
-    dados: schemas.PedidoContestar,
+    # Formulário com arquivos (multipart), e não JSON: junto do texto vão as FOTOS.
+    # default "" / []: assim, se faltar algo, respondemos com uma mensagem clara
+    # (em vez do "Field required" genérico do FastAPI)
+    motivo: str = Form("", description=f"O que deu errado, com detalhes (mínimo {config.MOTIVO_MINIMO} caracteres)"),
+    fotos: list[UploadFile] = File([], description=f"De 1 a {config.MAXIMO_FOTOS_CONTESTACAO} fotos do problema"),
     cliente: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
     """
     O cliente diz que o trabalho NÃO foi feito (ou ficou com problema).
-    O pagamento fica retido. Os dois podem se acertar pelo chat; se não, a
-    equipe analisa: horário do código, horário do "terminei", motivo e conversa.
+
+    Contestar segura o pagamento do prestador, então não pode ser "de graça":
+    - o MOTIVO precisa ser bem explicado (o que, onde, como ficou);
+    - pelo menos UMA FOTO mostrando o problema é obrigatória.
+    As fotos são PRIVADAS: só o cliente e o prestador deste pedido as veem.
+
+    O pagamento fica retido. Os dois podem se acertar pelo chat; se não, a equipe
+    analisa: horário do código, horário do "terminei", motivo, fotos e conversa.
     """
     pedido = buscar_pedido_do_usuario(pedido_id, cliente, db)
     exigir_papel(pedido, cliente, CLIENTE)
@@ -279,17 +290,75 @@ def contestar(
             status.HTTP_409_CONFLICT,
             "Só dá para contestar enquanto o pedido aguarda a sua confirmação",
         )
+
+    # 1. Motivo bem explicado ("  ruim  " não serve)
+    motivo = " ".join(motivo.split())
+    if len(motivo) < config.MOTIVO_MINIMO:
+        faltam = config.MOTIVO_MINIMO - len(motivo)
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"Explique melhor o problema: o que não foi feito ou ficou errado, e como está agora "
+            f"(faltam {faltam} caracteres).",
+        )
+    if len(motivo) > config.MOTIVO_MAXIMO:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, f"O motivo pode ter no máximo {config.MOTIVO_MAXIMO} caracteres.",
+        )
+
+    # 2. Fotos: pelo menos 1, no máximo 5. Conferimos TODAS antes de gravar
+    # qualquer uma: se a 3ª for inválida, nenhuma fica perdida no disco.
+    fotos = [f for f in fotos if f.filename]  # o app às vezes manda campo vazio
+    if not fotos:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Envie pelo menos 1 foto que mostre o problema. Ela é a prova para a análise.",
+        )
+    if len(fotos) > config.MAXIMO_FOTOS_CONTESTACAO:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"Envie no máximo {config.MAXIMO_FOTOS_CONTESTACAO} fotos.",
+        )
+    imagens = [await arquivos.ler_imagem(foto) for foto in fotos]
+
+    for conteudo, extensao in imagens:
+        pedido.fotos_contestacao.append(
+            models.FotoContestacao(arquivo=arquivos.salvar_imagem_privada(conteudo, extensao))
+        )
     pedido.status = models.StatusPedido.EM_DISPUTA
-    pedido.motivo_contestacao = dados.motivo
+    pedido.motivo_contestacao = motivo
     pedido.contestado_em = agora_utc()
     db.commit()
     db.refresh(pedido)
     notificacoes.avisar(
         db, pedido.prestador, "servico_contestado", "Serviço contestado",
-        f"{notificacoes.primeiro_nome(cliente)} contou um problema em \"{pedido.servico.titulo}\". Veja o motivo no app.",
+        f"{notificacoes.primeiro_nome(cliente)} contou um problema em \"{pedido.servico.titulo}\". "
+        "Veja o motivo e as fotos no app.",
         pedido,
     )
     return para_resposta(pedido, cliente)
+
+
+@router.get("/{pedido_id}/contestacao/fotos/{foto_id}", response_class=FileResponse)
+def ver_foto_da_contestacao(
+    pedido_id: int,
+    foto_id: int,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    Entrega UMA foto da contestação. Diferente das fotos de trabalho (públicas),
+    esta exige login e só funciona para o cliente e o prestador do pedido.
+    Quem não participa recebe 404, como em todas as rotas de pedido.
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)
+    foto = db.get(models.FotoContestacao, foto_id)
+    if foto is None or foto.pedido_id != pedido.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
+    caminho = arquivos.caminho_privado(foto.arquivo)
+    if not caminho.exists():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
+    # "private": o celular pode guardar em cache, mas nenhum servidor no meio do caminho
+    return FileResponse(caminho, headers={"Cache-Control": "private, max-age=3600"})
 
 
 if __name__ == "__main__":

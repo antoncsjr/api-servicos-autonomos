@@ -437,6 +437,8 @@ class PedidoResposta(BaseModel):
     prazo_confirmacao: datetime | None = None
     contestado_em: datetime | None = None
     motivo_contestacao: str | None = None
+    # As fotos-prova da contestação. "url" é uma rota que EXIGE login (não é pública)
+    fotos_contestacao: list["FotoContestacaoResposta"] = []
     concluido_em: datetime | None = None
     concluido_automaticamente: bool = False
     # Vazio enquanto o cliente não avaliou. O app usa isso para decidir se
@@ -537,17 +539,12 @@ class PedidoIniciar(BaseModel):
     codigo: str = Field(min_length=4, max_length=4, pattern=r"^\d{4}$", description="Os 4 números do app do cliente")
 
 
-class PedidoContestar(BaseModel):
-    """O cliente precisa EXPLICAR o problema: contestar sem motivo seria injusto com o prestador."""
-    motivo: str = Field(min_length=10, max_length=1000)
+class FotoContestacaoResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
-    @field_validator("motivo")
-    @classmethod
-    def motivo_de_verdade(cls, valor: str) -> str:
-        valor = valor.strip()
-        if len(valor) < 10:
-            raise ValueError("Explique o problema com pelo menos 10 letras")
-        return valor
+    id: int
+    url: str
+    enviada_em: datetime
 
 
 # ---------- Chat do pedido ----------
