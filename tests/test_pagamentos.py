@@ -9,7 +9,7 @@ from decimal import Decimal
 from app import config, models
 from app.pagamentos import assinar, calcular_valores
 from app.security import agora_utc
-from tests.conftest import aceitar_e_pagar, levar_ate_em_andamento, mudar_status, pagar
+from tests.conftest import aceitar_e_pagar, contestar, levar_ate_em_andamento, mudar_status, pagar
 
 
 def ver(client, pedido_id, headers):
@@ -245,7 +245,7 @@ def test_disputa_segura_o_dinheiro_e_devolucao_do_prestador(client, pedido, pres
     _, headers_cliente = cliente_logado
     levar_ate_em_andamento(client, pedido["id"], headers_prestador, headers_cliente)
     mudar_status(client, pedido["id"], "aguardando_confirmacao", headers_prestador)
-    client.post(f"/pedidos/{pedido['id']}/contestar", json={"motivo": "Não terminou o serviço"}, headers=headers_cliente)
+    contestar(client, pedido["id"], headers_cliente)
     assert ver(client, pedido["id"], headers_cliente)["pagamento"]["status"] == "retido"
 
     mudar_status(client, pedido["id"], "cancelado", headers_prestador)

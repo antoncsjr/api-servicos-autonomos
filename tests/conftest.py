@@ -76,6 +76,7 @@ def client(SessionTeste, tmp_path, monkeypatch):
     app.dependency_overrides[get_db] = get_db_teste
     # Fotos enviadas nos testes vão para uma pasta temporária, não para uploads/
     monkeypatch.setattr(arquivos, "PASTA_UPLOADS", tmp_path)
+    monkeypatch.setattr(arquivos, "PASTA_PRIVADA", tmp_path / "privado")
 
     # TestClient simula requisições HTTP sem precisar subir o servidor
     with TestClient(app) as c:
@@ -193,6 +194,23 @@ def levar_ate_em_andamento(client, pedido_id, headers_prestador, headers_cliente
     codigo = client.get(f"/pedidos/{pedido_id}", headers=headers_cliente).json()["codigo_inicio"]
     resposta = client.post(f"/pedidos/{pedido_id}/iniciar", json={"codigo": codigo}, headers=headers_prestador)
     assert resposta.status_code == 200, resposta.text
+
+
+# Uma imagem PNG de 1x1 pixel, em bytes (para os testes de envio de foto)
+PNG_1PX = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+    b"\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+MOTIVO_DETALHADO = "O chuveiro continua sem esquentar e a fiação ficou exposta na parede do banheiro"
+
+
+def contestar(client, pedido_id, headers, motivo=MOTIVO_DETALHADO, fotos=1):
+    """O cliente contesta como no app: motivo + fotos, num formulário (multipart)."""
+    arquivos_enviados = [("fotos", (f"prova{i}.png", PNG_1PX, "image/png")) for i in range(fotos)]
+    return client.post(
+        f"/pedidos/{pedido_id}/contestar", data={"motivo": motivo}, files=arquivos_enviados or None,
+        headers=headers,
+    )
 
 
 @pytest.fixture

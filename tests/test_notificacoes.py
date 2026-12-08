@@ -7,7 +7,7 @@ Avisos (sininho) e push:
 - o texto do aviso nunca leva o conteúdo do chat nem o endereço (privacidade).
 """
 from app import notificacoes
-from tests.conftest import levar_ate_em_andamento, mudar_status, pagar
+from tests.conftest import contestar, levar_ate_em_andamento, mudar_status, pagar
 
 TOKEN_ANA = "ExponentPushToken[celular-da-ana]"
 TOKEN_JOAO = "ExponentPushToken[celular-do-joao]"
@@ -71,8 +71,7 @@ def test_contestar_avisa_o_prestador(client, pedido, prestador_logado, cliente_l
     _, h_cliente = cliente_logado
     levar_ate_em_andamento(client, pedido["id"], h_prestador, h_cliente)
     mudar_status(client, pedido["id"], "aguardando_confirmacao", h_prestador)
-    client.post(f"/pedidos/{pedido['id']}/contestar", json={"motivo": "O chuveiro continua sem esquentar"},
-                headers=h_cliente)
+    contestar(client, pedido["id"], h_cliente)
     assert tipos(client, h_prestador)[0] == "servico_contestado"
 
 

@@ -7,6 +7,7 @@ from datetime import timedelta
 from app import models
 from app.security import agora_utc
 from tests.conftest import aceitar_e_pagar, levar_ate_em_andamento, mudar_status
+from tests.conftest import contestar as contestar_com_fotos
 
 
 def ver(client, pedido_id, headers):
@@ -18,7 +19,7 @@ def iniciar(client, pedido_id, codigo, headers):
 
 
 def contestar(client, pedido_id, motivo, headers):
-    return client.post(f"/pedidos/{pedido_id}/contestar", json={"motivo": motivo}, headers=headers)
+    return contestar_com_fotos(client, pedido_id, headers, motivo=motivo)
 
 
 def codigo_errado(certo):
@@ -167,14 +168,14 @@ def test_cliente_contesta_com_motivo(client, pedido, prestador_logado, cliente_l
     _, headers_cliente = cliente_logado
     preparar_aguardando(client, pedido["id"], headers_prestador, headers_cliente)
 
-    resposta = contestar(client, pedido["id"], "  A tomada continua sem funcionar  ", headers_cliente)
+    resposta = contestar(client, pedido["id"], "  A tomada continua   sem funcionar depois do conserto  ", headers_cliente)
 
     assert resposta.status_code == 200
     assert resposta.json()["status"] == "em_disputa"
-    assert resposta.json()["motivo_contestacao"] == "A tomada continua sem funcionar"
+    assert resposta.json()["motivo_contestacao"] == "A tomada continua sem funcionar depois do conserto"
     assert resposta.json()["contestado_em"]
     # O prestador também vê o motivo (para poder responder)
-    assert ver(client, pedido["id"], headers_prestador)["motivo_contestacao"] == "A tomada continua sem funcionar"
+    assert ver(client, pedido["id"], headers_prestador)["motivo_contestacao"] == "A tomada continua sem funcionar depois do conserto"
 
 
 def test_contestar_exige_motivo_de_verdade(client, pedido, prestador_logado, cliente_logado):
@@ -188,7 +189,7 @@ def test_contestar_exige_motivo_de_verdade(client, pedido, prestador_logado, cli
 
 def test_so_contesta_enquanto_aguarda(client, pedido_concluido, cliente_logado):
     _, headers = cliente_logado
-    resposta = contestar(client, pedido_concluido["id"], "Mudei de ideia depois de pronto", headers)
+    resposta = contestar(client, pedido_concluido["id"], "Mudei de ideia depois que o serviço ficou pronto", headers)
     assert resposta.status_code == 409
 
 
@@ -197,14 +198,14 @@ def test_prestador_nao_contesta(client, pedido, prestador_logado, cliente_logado
     _, headers_cliente = cliente_logado
     preparar_aguardando(client, pedido["id"], headers_prestador, headers_cliente)
 
-    assert contestar(client, pedido["id"], "Quero contestar também", headers_prestador).status_code == 403
+    assert contestar(client, pedido["id"], "Quero contestar também porque o cliente sumiu", headers_prestador).status_code == 403
 
 
 def test_disputa_nao_conclui_sozinha_pelo_prazo(client, db, pedido, prestador_logado, cliente_logado):
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
     preparar_aguardando(client, pedido["id"], headers_prestador, headers_cliente)
-    contestar(client, pedido["id"], "O serviço não foi feito", headers_cliente)
+    contestar(client, pedido["id"], "O serviço não foi feito, a parede continua rachada", headers_cliente)
     registro = db.get(models.Pedido, pedido["id"])
     registro.prazo_confirmacao = agora_utc() - timedelta(days=1)
     db.commit()
@@ -217,7 +218,7 @@ def test_acordo_cliente_retira_a_contestacao(client, pedido, prestador_logado, c
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
     preparar_aguardando(client, pedido["id"], headers_prestador, headers_cliente)
-    contestar(client, pedido["id"], "Faltou passar a massa", headers_cliente)
+    contestar(client, pedido["id"], "Faltou passar a massa em toda a parede da sala", headers_cliente)
 
     resposta = mudar_status(client, pedido["id"], "concluido", headers_cliente)
 
@@ -228,7 +229,7 @@ def test_acordo_prestador_devolve_o_pagamento(client, pedido, prestador_logado, 
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
     preparar_aguardando(client, pedido["id"], headers_prestador, headers_cliente)
-    contestar(client, pedido["id"], "Não apareceu para terminar", headers_cliente)
+    contestar(client, pedido["id"], "Não apareceu para terminar a instalação da pia", headers_cliente)
 
     resposta = mudar_status(client, pedido["id"], "cancelado", headers_prestador)
 
@@ -239,7 +240,7 @@ def test_nao_exclui_conta_com_pedido_em_disputa(client, pedido, prestador_logado
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
     preparar_aguardando(client, pedido["id"], headers_prestador, headers_cliente)
-    contestar(client, pedido["id"], "O serviço não foi feito", headers_cliente)
+    contestar(client, pedido["id"], "O serviço não foi feito, a parede continua rachada", headers_cliente)
 
     resposta = client.post("/me/excluir-conta", json={"senha": "senha12345"}, headers=headers_prestador)
 
