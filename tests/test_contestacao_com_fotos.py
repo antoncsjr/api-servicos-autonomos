@@ -133,6 +133,6 @@ def test_excluir_conta_apaga_as_fotos(client, db, aguardando, cliente_logado):
     _, headers = cliente_logado
     contestar(client, aguardando["id"], headers, fotos=2)
     mudar_status(client, aguardando["id"], "concluido", headers)  # acordo: resolveu e confirmou
-    assert client.post("/me/excluir-conta", json={"senha": "senha12345"}, headers=headers).status_code == 204
+    assert client.post("/me/excluir-conta", json={"senha": "Chave-Teste-2026"}, headers=headers).status_code == 204
     assert fotos_no_disco() == []
     assert db.query(models.FotoContestacao).count() == 0

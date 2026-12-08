@@ -6,7 +6,7 @@ from tests.conftest import AMANHA, LOCAL_E_CONTATO, mudar_status
 from tests.test_servicos import PNG_1PX
 
 
-def excluir_conta(client, headers, senha="senha12345"):
+def excluir_conta(client, headers, senha="Chave-Teste-2026"):
     return client.post("/me/excluir-conta", json={"senha": senha}, headers=headers)
 
 
@@ -14,7 +14,7 @@ def excluir_conta(client, headers, senha="senha12345"):
 @pytest.mark.parametrize("campo", ["aceite_termos_e_privacidade", "declara_maior_de_18"])
 def test_cadastro_sem_aceite_e_recusado(client, campo):
     dados = {
-        "nome": "Ana", "email": "ana@teste.com", "senha": "senha12345", **LOCAL_E_CONTATO,
+        "nome": "Ana", "email": "ana@teste.com", "senha": "Chave-Teste-2026", **LOCAL_E_CONTATO,
         "aceite_termos_e_privacidade": True, "declara_maior_de_18": True,
     }
     dados[campo] = False
@@ -24,7 +24,7 @@ def test_cadastro_sem_aceite_e_recusado(client, campo):
 
 def test_cadastro_sem_os_campos_de_aceite_e_recusado(client):
     resposta = client.post("/usuarios", json={
-        "nome": "Ana", "email": "ana@teste.com", "senha": "senha12345", **LOCAL_E_CONTATO,
+        "nome": "Ana", "email": "ana@teste.com", "senha": "Chave-Teste-2026", **LOCAL_E_CONTATO,
     })
 
     assert resposta.status_code == 422
@@ -61,13 +61,20 @@ def test_corrigir_meus_dados(client, cliente_logado):
     assert resposta.json()["nome"] == "Usuário Teste"  # o que não foi enviado não muda
 
 
-def test_nao_pode_trocar_para_email_de_outra_pessoa(client, cliente_logado, criar_usuario):
+def test_patch_nao_troca_o_email(client, cliente_logado):
+    # Trocar o e-mail exige senha e código (tests/test_email_conta.py)
     _, headers = cliente_logado
-    criar_usuario("cliente", email="carlos@teste.com")
 
-    resposta = client.patch("/me", json={"email": "carlos@teste.com"}, headers=headers)
+    resposta = client.patch("/me", json={"email": "outro@teste.com"}, headers=headers)
 
-    assert resposta.status_code == 409
+    assert resposta.status_code == 422
+    assert client.get("/auth/me", headers=headers).json()["email"] == "ana@teste.com"
+
+
+def test_patch_com_o_mesmo_email_funciona(client, cliente_logado):
+    _, headers = cliente_logado
+    resposta = client.patch("/me", json={"email": "ana@teste.com", "nome": "Ana Maria"}, headers=headers)
+    assert resposta.status_code == 200
 
 
 def test_nao_da_para_se_dizer_prestador_sem_servico(client, cliente_logado):
@@ -120,13 +127,13 @@ def test_conta_excluida_nao_consegue_mais_entrar(client, cliente_logado):
     # o token que ela já tinha para de valer na hora
     assert client.get("/auth/me", headers=headers).status_code == 401
     # e não dá para logar de novo
-    login = client.post("/auth/login", data={"username": "ana@teste.com", "password": "senha12345"})
+    login = client.post("/auth/login", data={"username": "ana@teste.com", "password": "Chave-Teste-2026"})
     assert login.status_code == 401
 
 
 def test_exclusao_derruba_todas_as_sessoes(client, criar_usuario):
     criar_usuario("cliente", email="ana@teste.com")
-    form = {"username": "ana@teste.com", "password": "senha12345"}
+    form = {"username": "ana@teste.com", "password": "Chave-Teste-2026"}
     celular = client.post("/auth/login", data=form).json()
     tablet = client.post("/auth/login", data=form).json()
 

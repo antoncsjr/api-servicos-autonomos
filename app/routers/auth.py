@@ -52,8 +52,9 @@ def emitir_tokens(usuario_id: int, db: Session) -> schemas.Token:
         expira_em=agora_utc() + timedelta(days=config.DIAS_EXPIRACAO_REFRESH),
     ))
     db.commit()
+    usuario = db.get(models.Usuario, usuario_id)
     return schemas.Token(
-        access_token=criar_token_acesso(usuario_id),
+        access_token=criar_token_acesso(usuario_id, usuario.sessao_versao),
         refresh_token=refresh_token,  # o texto puro só sai aqui, uma única vez
         expires_in=config.MINUTOS_EXPIRACAO_TOKEN * 60,
     )
@@ -164,6 +165,7 @@ def trocar_senha(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Senha atual incorreta")
 
     usuario.senha_hash = gerar_hash_senha(dados.nova_senha)
+    usuario.sessao_versao += 1  # os access tokens antigos param de valer NA HORA
     # APAGAMOS as sessões antigas, em vez de só marcar como revogadas. Por quê?
     # Um token revogado que aparece de novo é tratado como ROUBO (veja /refresh) e
     # derruba TODAS as sessões. Aí, quando o aparelho do invasor tentasse renovar,
@@ -274,6 +276,7 @@ def redefinir_senha(dados: schemas.RedefinirSenha, db: Session = Depends(get_db)
 
     pedido.usado_em = agora_utc()
     usuario.senha_hash = gerar_hash_senha(dados.nova_senha)
+    usuario.sessao_versao += 1  # quem estava na conta com um token antigo sai na hora
     db.commit()
     limite.zerar("codigo-senha", dados.email)
     limite.zerar("login-email", dados.email)  # quem errou a senha antes pode entrar agora

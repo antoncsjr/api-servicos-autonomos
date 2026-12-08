@@ -177,5 +177,5 @@ def test_promover_email_inexistente(db):
 
 
 def test_excluir_conta_tira_da_equipe(client, db, admin):
-    assert client.post("/me/excluir-conta", json={"senha": "senha12345"}, headers=admin).status_code == 204
+    assert client.post("/me/excluir-conta", json={"senha": "Chave-Teste-2026"}, headers=admin).status_code == 204
     assert equipe.listar_admins(db) == []

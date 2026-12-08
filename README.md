@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-482%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-523%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -59,8 +59,16 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
   nas denúncias e na recuperação de senha, com resposta 429 e `Retry-After`
 - **Esqueci minha senha**: código de 6 números por e-mail (guardado só como hash), válido por 15 minutos e
   5 tentativas; a resposta é sempre a mesma, para não revelar quais e-mails têm conta
+- **E-mail confirmado por código**: no cadastro e na troca de e-mail (que exige a senha atual; o
+  e-mail antigo recebe um aviso). O `PATCH /me` não troca o e-mail
+- **Senhas fortes**: mínimo de 8, máximo de 72 bytes (o limite do bcrypt) e recusa das senhas mais comuns;
+  trocar ou redefinir a senha derruba na hora os tokens de acesso antigos (versão da sessão no JWT)
+- **Fotos limpas**: cada imagem é aberta e redesenhada com o Pillow (só passa imagem de verdade), sem os
+  metadados EXIF (o GPS da foto não vaza o endereço do cliente), com limite de tamanho e de pixels
+- **Proteções gerais**: limite de tamanho das requisições, cabeçalhos de segurança (nosniff, anti-iframe,
+  HSTS em produção), IP real atrás do proxy só de proxies confiáveis e `/docs` desligado em produção
 - **Trava de produção**: com `AMBIENTE=producao`, a API se recusa a iniciar com chaves de exemplo,
-  pagamento simulado ou e-mail só no terminal
+  pagamento simulado, e-mail só no terminal ou sem dizer quais são os proxies
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
 - **Testes automatizados** (unidade, integração e migrations) com pytest
 
@@ -75,12 +83,14 @@ A API foi construída seguindo a **Lei Geral de Proteção de Dados** (Lei nº 1
 | Prova do consentimento (art. 8º) | Aceite dos Termos e da Política de Privacidade registrado com versão e data |
 | Menores de idade (art. 14) | Cadastro exige declaração de maioridade |
 | Acesso e portabilidade (art. 18, II e V) | `GET /me/exportar` devolve todos os dados da pessoa em JSON |
-| Correção (art. 18, III) | `PATCH /me` |
+| Correção (art. 18, III) | `PATCH /me` (o e-mail, por ser a chave da conta, troca com senha + código em `/me/email/trocar`) |
 | Eliminação (art. 18, VI) | `POST /me/excluir-conta` anonimiza os dados pessoais e apaga fotos e sessões, mantendo o histórico de terceiros sem identificar a pessoa (art. 12) |
-| Segurança (art. 46) | Senhas com bcrypt, refresh tokens e códigos de senha guardados só como hash, tokens curtos com rotação, limite de tentativas |
+| Segurança (art. 46) | Senhas com bcrypt, refresh tokens e códigos guardados só como hash, tokens curtos com rotação, limite de tentativas, fotos sem metadados (GPS) |
 
 **Marco Civil da Internet (Lei nº 12.965/2014), art. 15:** toda requisição gera um registro de acesso
-com data/hora (UTC), IP, porta de origem e usuário (quando logado). Os registros ficam em sigilo,
+com data/hora (UTC), IP, porta de origem e usuário (quando logado). Atrás de um proxy (nginx etc.),
+o IP e a porta reais vêm dos cabeçalhos `X-Forwarded-For` e `X-Client-Port`, aceitos só dos IPs
+listados em `PROXIES_CONFIAVEIS`. Os registros ficam em sigilo,
 não são expostos por nenhuma rota e são apagados após 186 dias (o maior período de 6 meses tem 184).
 A limpeza deve ser agendada no servidor para rodar uma vez por dia:
 
@@ -227,7 +237,10 @@ erDiagram
 | POST | `/auth/esqueci-senha` | público | Manda um código de 6 números para o e-mail (resposta sempre igual) |
 | POST | `/auth/redefinir-senha` | público | Troca a senha com o código; encerra as sessões e devolve tokens novos |
 | GET | `/privacidade` | público | Dados coletados, finalidades e direitos (LGPD) |
-| PATCH | `/me` | logado | Corrige os próprios dados |
+| PATCH | `/me` | logado | Corrige os próprios dados (menos o e-mail) |
+| POST | `/me/email/trocar` | logado | Pede a troca de e-mail: confere a senha e manda um código para o e-mail novo |
+| POST | `/me/email/confirmar` | logado | Confere o código (do cadastro ou da troca); na troca, avisa o e-mail antigo |
+| POST | `/me/email/reenviar-confirmacao` | logado | Manda outro código de confirmação do cadastro |
 | GET | `/me/exportar` | logado | Exporta todos os próprios dados em JSON |
 | POST | `/me/excluir-conta` | logado | Exclui a conta (anonimiza), confirmando a senha |
 | GET | `/auth/me` | logado | Dados de quem está logado |
@@ -305,8 +318,9 @@ uvicorn app.main:app --reload --reload-dir app
 Em desenvolvimento, os e-mails (ex.: código de "esqueci minha senha") aparecem no **terminal** do uvicorn.
 
 **Em produção**, defina `AMBIENTE=producao` e as variáveis `SECRET_KEY` (32+ caracteres aleatórios),
-`PAGAMENTO_WEBHOOK_SEGREDO`, `PROVEDOR_PAGAMENTO` e `EMAIL_MODO`. Se alguma ainda estiver com o valor de
-exemplo, a API **não inicia** e diz o que falta.
+`PAGAMENTO_WEBHOOK_SEGREDO`, `PROVEDOR_PAGAMENTO`, `EMAIL_MODO` e `PROXIES_CONFIAVEIS` (IPs do seu
+proxy, ou `nenhum`). Se alguma ainda estiver com o valor de exemplo, a API **não inicia** e diz o que falta.
+Opcional: `URL_PUBLICA_API` (endereço público fixo usado nos links que a API monta).
 
 Abra **http://127.0.0.1:8000/docs** para testar todos os endpoints pelo navegador.
 Para as rotas protegidas, clique em **Authorize** e entre com um usuário do `seed.py`.
@@ -354,7 +368,9 @@ app/
   security.py       -> hash de senhas e tokens JWT
   dependencias.py   -> identifica o usuário logado a partir do token
   regras_pedido.py  -> máquina de estados do pedido
-  arquivos.py       -> envio e remoção de imagens (fotos de trabalho e de perfil)
+  arquivos.py       -> envio e remoção de imagens (confere e limpa cada foto com o Pillow)
+  protecao.py       -> IP real atrás do proxy, limite de tamanho e cabeçalhos de segurança
+  senhas.py         -> regras de senha (tamanho e lista das mais comuns)
   routers/privacidade.py -> direitos do titular (LGPD)
   registro_acesso.py -> registro de acessos e limpeza (Marco Civil)
   limite.py         -> limite de tentativas (login, cadastro, senha, denúncias)

@@ -100,7 +100,7 @@ def test_excluir_conta_do_prestador_apaga_so_as_fotos_dele(client, db, em_disput
     _, h_prestador = prestador_logado
     responder(client, em_disputa["id"], h_prestador, fotos=1)
     mudar_status(client, em_disputa["id"], "concluido", cliente_logado[1])  # acordo: o cliente confirmou
-    assert client.post("/me/excluir-conta", json={"senha": "senha12345"}, headers=h_prestador).status_code == 204
+    assert client.post("/me/excluir-conta", json={"senha": "Chave-Teste-2026"}, headers=h_prestador).status_code == 204
     lados = [f.lado for f in db.query(models.FotoContestacao).all()]
     assert lados == ["cliente", "cliente"]  # as provas da cliente continuam (são dela)
     assert len(list(arquivos.PASTA_PRIVADA.iterdir())) == 2
