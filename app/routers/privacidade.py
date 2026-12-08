@@ -251,6 +251,7 @@ def excluir_minha_conta(
 
     # 5. Todas as sessões (refresh tokens) de todos os aparelhos
     db.execute(delete(models.RefreshToken).where(models.RefreshToken.usuario_id == usuario.id))
+    db.execute(delete(models.RecuperacaoSenha).where(models.RecuperacaoSenha.usuario_id == usuario.id))
 
     # 6. Avisos e celulares que recebiam push: não servem mais para nada
     db.execute(delete(models.Notificacao).where(models.Notificacao.usuario_id == usuario.id))
