@@ -136,6 +136,10 @@ PAGAMENTO_WEBHOOK_SEGREDO = os.getenv("PAGAMENTO_WEBHOOK_SEGREDO", "segredo-de-d
 # Os avisos vão pelo serviço de push da Expo, que entrega na Apple (iPhone) e no
 # Google (Android). "0" desliga o envio (os avisos continuam salvos e aparecem no app).
 PUSH_ATIVO = os.getenv("PUSH_ATIVO", "1") == "1"
+# Lembretes de horário (véspera e 1 hora antes do serviço): a API confere de
+# minuto em minuto se há algum para mandar. 0 desliga (os testes desligam).
+LEMBRETES_ATIVOS = os.getenv("LEMBRETES_ATIVOS", "1") == "1"
+LEMBRETES_INTERVALO_SEGUNDOS = int(os.getenv("LEMBRETES_INTERVALO_SEGUNDOS", "60"))
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 # Opcional: se ligar a "segurança de push" no painel da Expo, coloque o token aqui
 # (variável de ambiente, nunca no código)

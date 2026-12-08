@@ -58,6 +58,16 @@ def sem_taxa_de_lancamento(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def sem_relogio_de_lembretes(monkeypatch):
+    """
+    O relógio dos lembretes (uma thread) NÃO liga nos testes: ele mandaria
+    avisos no meio de outros testes. Os testes de lembrete chamam
+    enviar_lembretes() direto, com um horário fixo.
+    """
+    monkeypatch.setattr(config, "LEMBRETES_ATIVOS", False)
+
+
+@pytest.fixture(autouse=True)
 def baldes_vazios():
     """Os limites de tentativas (app/limite.py) começam zerados em cada teste."""
     limite.zerar_tudo()

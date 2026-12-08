@@ -756,6 +756,9 @@ def responder_horario(
                 )
             pedido.data_desejada = pedido.horario_proposto
             pedido.duracao_minutos = pedido.duracao_proposta
+            # Horário novo: os lembretes valem de novo para ele
+            pedido.lembrete_vespera_em = None
+            pedido.lembrete_uma_hora_em = None
             pedido.horario_aceito = True
             pedido.horario_respondido_em = agora_utc()
             db.commit()
