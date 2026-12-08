@@ -11,7 +11,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator,
+)
 
 from app import cidades, config
 from app.models import (
@@ -542,6 +544,20 @@ class AvaliacaoResposta(BaseModel):
     pedido_id: int
     autor: AutorAvaliacao
     pontos_fortes: list[PontoForte]
+    resposta: str | None = None  # a resposta pública do profissional
+    respondida_em: datetime | None = None
+
+
+class RespostaAvaliacao(BaseModel):
+    texto: str = Field(max_length=1000)
+
+    @field_validator("texto")
+    @classmethod
+    def _texto(cls, valor: str) -> str:
+        valor = valor.strip()
+        if len(valor) < 2:
+            raise ValueError("Escreva a sua resposta")
+        return valor
 
 
 class ContagemPontoForte(BaseModel):
@@ -798,10 +814,21 @@ class MensagemCriar(BaseModel):
 class MensagemResposta(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    pedido_id: int
     texto: str
     autor_id: int  # o app compara com o próprio id para saber se a mensagem é "minha"
     enviada_em: datetime
     lida_em: datetime | None
+    foto: str | None = Field(None, exclude=True)  # o nome do arquivo nunca sai da API
+    # Rota que EXIGE login (não é um endereço público como /uploads). A equipe
+    # recebe outra rota, a dela (veja app/routers/equipe.py).
+    foto_url: str | None = None
+
+    @model_validator(mode="after")
+    def _url_da_foto(self):
+        if self.foto and self.foto_url is None:
+            self.foto_url = f"/pedidos/{self.pedido_id}/mensagens/{self.id}/foto"
+        return self
 
 
 class NaoLidasDoPedido(BaseModel):
@@ -858,3 +885,22 @@ PedidoResposta.model_rebuild()
 CobrancaResposta.model_rebuild()
 DisputaDetalhe.model_rebuild()
 ExportacaoDados.model_rebuild()
+
+
+# ---------- Painel do profissional ----------
+class ResumoDoMes(BaseModel):
+    mes: str  # "2026-12"
+    ganhos: Decimal  # o que ele recebeu (já sem a taxa) dos serviços concluídos no mês
+    servicos_concluidos: int
+
+
+class PainelPrestador(BaseModel):
+    """Os números do negócio do profissional, numa chamada só."""
+    meses: list[ResumoDoMes]  # os últimos 6 meses, do mais antigo para o atual
+    a_receber: Decimal  # pago pelo cliente e guardado: vira dele quando o serviço for confirmado
+    pedidos_esperando_resposta: int
+    servicos_em_andamento: int
+    media_avaliacoes: float | None
+    total_avaliacoes: int
+    avaliacoes_sem_resposta: int
+    visitas_perfil_30_dias: int

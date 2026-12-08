@@ -6,8 +6,11 @@ Perfil do prestador: a "vitrine" dele no app.
 - DELETE /me/foto-perfil    -> remove a foto
 - GET    /me/servicos       -> o prestador vê TODOS os serviços dele, inclusive os desativados
 """
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import arquivos, models, schemas
@@ -57,10 +60,33 @@ def contar_pontos_fortes(prestador_id: int, db: Session) -> list[schemas.Contage
     return [schemas.ContagemPontoForte(ponto_forte=ponto, quantidade=qtd) for ponto, qtd in contagem]
 
 
+def contar_visita(db: Session, prestador_id: int) -> None:
+    """+1 na contagem de hoje. Só o número: quem visitou não é guardado."""
+    hoje = datetime.now().date()
+    visita = db.scalar(select(models.VisitaPerfil).where(
+        models.VisitaPerfil.prestador_id == prestador_id, models.VisitaPerfil.dia == hoje,
+    ))
+    if visita is None:
+        db.add(models.VisitaPerfil(prestador_id=prestador_id, dia=hoje, total=1))
+    else:
+        visita.total += 1
+    try:
+        db.commit()
+    except IntegrityError:
+        # Duas visitas no MESMO instante criaram o dia juntas: uma só conta. Sem drama.
+        db.rollback()
+
+
 @router.get("/prestadores/{prestador_id}", response_model=schemas.PerfilPrestador)
-def perfil_do_prestador(prestador_id: int, db: Session = Depends(get_db)):
-    """Tudo o que a tela de perfil do app mostra, numa chamada só."""
+def perfil_do_prestador(prestador_id: int, contar: bool = True, db: Session = Depends(get_db)):
+    """Tudo o que a tela de perfil do app mostra, numa chamada só.
+
+    contar=false: o app manda quando o PRÓPRIO profissional abre o perfil dele
+    ("Ver meu perfil público"), para não inflar as visitas do painel.
+    """
     prestador = buscar_prestador_publico(prestador_id, db)
+    if contar:
+        contar_visita(db, prestador.id)
 
     servicos_ativos = db.scalars(
         select(models.Servico)

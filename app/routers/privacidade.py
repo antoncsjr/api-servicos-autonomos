@@ -258,11 +258,20 @@ def excluir_minha_conta(
     # 4. Mensagens do chat: o texto pode ter dados pessoais (endereço, telefone...).
     # A mensagem continua existindo (a conversa da outra pessoa não fica "furada"),
     # mas sem o conteúdo.
+    for mensagem in db.scalars(
+        select(models.Mensagem).where(models.Mensagem.autor_id == usuario.id, models.Mensagem.foto.is_not(None))
+    ):
+        arquivos.apagar_imagem_privada(mensagem.foto)  # as fotos do chat mostram a casa de alguém
     db.execute(
         update(models.Mensagem)
         .where(models.Mensagem.autor_id == usuario.id)
-        .values(texto="[mensagem apagada]")
+        .values(texto="[mensagem apagada]", foto=None)
     )
+    # 4b. Respostas que a pessoa deu, como profissional, às avaliações (texto livre)
+    for avaliacao in db.scalars(
+        select(models.Avaliacao).join(models.Avaliacao.pedido).where(models.Pedido.prestador_id == usuario.id)
+    ):
+        avaliacao.resposta = None
 
     # 5. Todas as sessões (refresh tokens) de todos os aparelhos
     db.execute(delete(models.RefreshToken).where(models.RefreshToken.usuario_id == usuario.id))

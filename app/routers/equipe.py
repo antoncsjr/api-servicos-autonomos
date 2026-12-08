@@ -86,8 +86,28 @@ def detalhe_da_disputa(pedido_id: int, admin: models.Usuario = Depends(get_admin
     return schemas.DisputaDetalhe(
         pedido=resposta_da_equipe(pedido),
         fotos=fotos,
-        mensagens=[schemas.MensagemResposta.model_validate(m) for m in mensagens],
+        mensagens=[
+            schemas.MensagemResposta.model_validate(m).model_copy(
+                update={"foto_url": f"/admin/disputas/{pedido.id}/mensagens/{m.id}/foto" if m.foto else None},
+            )
+            for m in mensagens
+        ],
     )
+
+
+@router.get("/disputas/{pedido_id}/mensagens/{mensagem_id}/foto", response_class=FileResponse)
+def foto_do_chat_da_disputa(
+    pedido_id: int, mensagem_id: int, admin: models.Usuario = Depends(get_admin), db: Session = Depends(get_db),
+):
+    """Uma foto do chat, para a equipe analisar a disputa (mesmas regras das fotos-prova)."""
+    pedido = buscar_disputa(pedido_id, db)
+    mensagem = db.get(models.Mensagem, mensagem_id)
+    if mensagem is None or mensagem.pedido_id != pedido.id or not mensagem.foto:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
+    caminho = arquivos.caminho_privado(mensagem.foto)
+    if not caminho.exists():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
+    return FileResponse(caminho, headers={"Cache-Control": "private, no-store"})
 
 
 @router.get("/disputas/{pedido_id}/fotos/{foto_id}", response_class=FileResponse)
