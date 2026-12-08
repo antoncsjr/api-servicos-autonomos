@@ -191,6 +191,9 @@ def exportar_meus_dados(
         denuncias_feitas=db.scalars(
             select(models.Denuncia).where(models.Denuncia.autor_id == usuario.id).order_by(models.Denuncia.id)
         ).all(),
+        mensagens_para_a_equipe=db.scalars(
+            select(models.Chamado).where(models.Chamado.usuario_id == usuario.id).order_by(models.Chamado.id)
+        ).all(),
         bloqueios=listar_bloqueios(usuario, db),
         area_atendimento=schemas.AreaAtendimentoDados.model_construct(
             cidades=[schemas.CidadeUF.model_construct(cidade=a.cidade, uf=a.uf) for a in usuario.areas_atendimento],
@@ -282,6 +285,8 @@ def excluir_minha_conta(
     usuario.asaas_wallet_id = None
     usuario.recebimento_situacao = None
     db.execute(delete(models.CodigoEmail).where(models.CodigoEmail.usuario_id == usuario.id))
+    # Mensagens ao "Fale com a gente": conversa pessoal com a equipe, sai junto
+    db.execute(delete(models.Chamado).where(models.Chamado.usuario_id == usuario.id))
 
     # 2. Endereços e observações dos pedidos que a pessoa fez como cliente
     for pedido in db.scalars(select(models.Pedido).where(models.Pedido.cliente_id == usuario.id)):
