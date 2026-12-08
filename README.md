@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-590%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-605%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -42,6 +42,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
   incluído; o cliente aceita ou recusa antes de pagar
 - **Agenda em calendário**: o profissional toca num dia do calendário e escolhe o horário daquele dia, com minutos (ex.: 8h30 às 16h45) e pausa opcional; o atalho "Seg. a sex." marca os dias úteis do mês; o cliente escolhe o dia num calendário com só os horários livres (de 30 em 30 minutos)
 - **Duração e horário combinado**: cada anúncio diz quanto tempo o trabalho leva (1h, meio período, dia inteiro ou "a combinar"); a agenda só oferece os começos em que o trabalho cabe inteiro e cada pedido ocupa a agenda pelo tempo dele. O horário do cliente é uma sugestão: o profissional pode propor outro dia/hora/duração e o cliente aceita ou recusa; se o trabalho passar do previsto, o profissional estende o tempo
+- **Horário reservado**: assim que o cliente pede, aquele horário fica reservado (com ou sem agenda montada); se o profissional recusa ou o cliente cancela, ele volta a ficar livre; se aceita, continua ocupado. Dois pedidos para o mesmo horário no mesmo instante: só o primeiro passa (uma trava por profissional)
   (sem choque com outros pedidos) nos próximos 14 dias
 - **Painel do profissional**: ganhos dos últimos 6 meses, valor a receber, pedidos esperando, nota,
   avaliações sem resposta e visitas ao perfil (só a contagem por dia, sem guardar quem visitou)
@@ -288,7 +289,7 @@ erDiagram
 | DELETE | `/me/localizacao` | logado | Desativa e apaga a localização |
 | GET | `/me/agenda` | logado | Meus dias marcados (de hoje em diante), cada um com o seu horário, e o horário padrão |
 | PUT | `/me/agenda` | logado | Define o horário padrão e os dias marcados (cada dia com início, fim e pausa em minutos), até 92 dias à frente |
-| GET | `/prestadores/{id}/horarios-livres` | público | Horários livres ("08:30"...) nos próximos 60 dias. Com `?servico_id=`, só onde aquele serviço cabe inteiro |
+| GET | `/prestadores/{id}/horarios-livres` | público | Horários livres ("08:30"...) nos próximos 60 dias. Com `?servico_id=`, só onde aquele serviço cabe inteiro. Sem agenda montada: `reservados` traz os horários que já foram pedidos |
 | GET | `/me/painel` | logado | Painel do profissional: ganhos, a receber, pedidos, nota e visitas |
 | GET | `/me/carteira` | logado | Saldo disponível, a receber, chave Pix (mascarada) e saques |
 | PUT | `/me/carteira/pix` | logado | Cadastra ou troca a chave Pix, confirmando a senha |
