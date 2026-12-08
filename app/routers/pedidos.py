@@ -585,6 +585,56 @@ async def responder_contestacao(
     return para_resposta(pedido, prestador)
 
 
+# ---------- Fotos do pedido (o que precisa ser feito) ----------
+@router.post("/{pedido_id}/fotos", response_model=schemas.PedidoResposta)
+async def mandar_fotos_do_pedido(
+    pedido_id: int,
+    fotos: list[UploadFile] = File([], description=f"Até {config.MAXIMO_FOTOS_PEDIDO} fotos no total"),
+    cliente: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    O cliente mostra o que precisa ser feito. Vem DEPOIS de criar o pedido (o
+    pedido é JSON; as fotos, multipart), e só antes do serviço começar.
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, cliente, db)
+    exigir_papel(pedido, cliente, CLIENTE)
+    if pedido.status not in (models.StatusPedido.PENDENTE, models.StatusPedido.ACEITO):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Só dá para mandar fotos antes do serviço começar")
+    fotos = [f for f in fotos if f.filename]
+    if not fotos:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escolha pelo menos uma foto.")
+    if len(pedido.fotos) + len(fotos) > config.MAXIMO_FOTOS_PEDIDO:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, f"O pedido pode ter no máximo {config.MAXIMO_FOTOS_PEDIDO} fotos.",
+        )
+    # Confere TODAS antes de gravar: se a 2ª for inválida, nenhuma fica no disco
+    imagens = [await arquivos.ler_imagem(f) for f in fotos]
+    for conteudo, extensao in imagens:
+        pedido.fotos.append(models.FotoPedido(arquivo=arquivos.salvar_imagem_privada(conteudo, extensao)))
+    db.commit()
+    db.refresh(pedido)
+    return para_resposta(pedido, cliente)
+
+
+@router.get("/{pedido_id}/fotos/{foto_id}", response_class=FileResponse)
+def ver_foto_do_pedido(
+    pedido_id: int,
+    foto_id: int,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """Só o cliente e o profissional do pedido (os outros recebem 404)."""
+    pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)
+    foto = db.get(models.FotoPedido, foto_id)
+    if foto is None or foto.pedido_id != pedido.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
+    caminho = arquivos.caminho_privado(foto.arquivo)
+    if not caminho.exists():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
+    return FileResponse(caminho, headers={"Cache-Control": "private, max-age=3600"})
+
+
 @router.get("/{pedido_id}/contestacao/fotos/{foto_id}", response_class=FileResponse)
 def ver_foto_da_contestacao(
     pedido_id: int,
