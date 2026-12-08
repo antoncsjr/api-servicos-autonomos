@@ -1,0 +1,48 @@
+# Integração contínua (CI): a cada push ou pull request, o GitHub cria um
+# computador novo e limpo, instala a API e roda TODOS os testes.
+#
+# Por que isso importa? "Na minha máquina funciona" não basta: aqui fica
+# provado que o projeto funciona do zero, em outro sistema (Linux), e o
+# GitHub mostra um ✅ ou ❌ em cada commit. Se alguma mudança quebrar algo,
+# você fica sabendo na hora, antes de juntar na main.
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Botão "Run workflow" na aba Actions, para rodar quando quiser
+  workflow_dispatch:
+
+# O robô só precisa LER o código (princípio do menor privilégio)
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      # Os testes nunca mandam push de verdade (o conftest troca o envio),
+      # mas por garantia o envio também fica desligado aqui
+      PUSH_ATIVO: "0"
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar o Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip  # guarda os pacotes baixados: as próximas execuções ficam mais rápidas
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Instalar as dependências
+        run: pip install -r requirements-dev.txt
+
+      - name: Rodar os testes
+        run: pytest -q
