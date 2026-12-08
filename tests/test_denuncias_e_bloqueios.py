@@ -197,7 +197,7 @@ def test_excluir_conta_apaga_bloqueios_e_mantem_denuncias(client, db, prestador_
     _, h_ana = cliente_logado
     denunciar(client, joao["id"], h_ana)
     client.put(f"/me/bloqueios/{joao['id']}", headers=h_ana)
-    assert client.post("/me/excluir-conta", json={"senha": "senha12345"}, headers=h_ana).status_code == 204
+    assert client.post("/me/excluir-conta", json={"senha": "Chave-Teste-2026"}, headers=h_ana).status_code == 204
     assert db.query(models.Bloqueio).count() == 0
     assert db.query(models.Denuncia).count() == 1
 

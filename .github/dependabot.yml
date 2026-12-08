@@ -1,0 +1,14 @@
+# Dependabot: o GitHub confere toda semana se alguma biblioteca usada pela API
+# ganhou correção de segurança e abre um pull request com a atualização.
+# (Biblioteca desatualizada com falha conhecida é uma das portas de invasão mais comuns.)
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

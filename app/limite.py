@@ -32,6 +32,9 @@ DENUNCIA_POR_USUARIO = (10, 24 * 60 * 60)  # denúncias por dia, da mesma pessoa
 RECUPERACAO_POR_EMAIL = (3, 60 * 60)  # pedidos de "esqueci a senha" por hora
 RECUPERACAO_POR_IP = (10, 60 * 60)
 CODIGO_RECUPERACAO_POR_EMAIL = (5, 15 * 60)  # chutes do código de 6 dígitos
+CODIGO_EMAIL_ENVIO_POR_USUARIO = (5, 60 * 60)  # códigos de e-mail pedidos por hora
+CODIGO_EMAIL_POR_USUARIO = (5, 15 * 60)  # chutes do código de confirmação de e-mail
+TROCA_EMAIL_SENHA_POR_USUARIO = (5, 15 * 60)  # senhas erradas ao pedir troca de e-mail
 
 _baldes: dict[str, deque[float]] = defaultdict(deque)
 # Duas requisições ao mesmo tempo não podem bagunçar o mesmo balde
