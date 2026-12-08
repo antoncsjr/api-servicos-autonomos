@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-611%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-621%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -53,6 +53,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Pedidos** com ciclo de vida controlado por uma máquina de estados
 - **Pagamento** com taxa de 5% do app (**3,5% no lançamento, até 31/03/2027**; mínimo de R$ 2,50 por pedido), dinheiro retido até a conclusão e aviso assinado do intermediador
 - **Ganhos do profissional**: a receber, recebido no mês, últimos 6 meses e cada serviço pago (valor, taxa e quanto ficou). O dinheiro vai para a **conta de recebimento dele no Asaas** (subconta): o app não guarda saldo nem chave Pix
+- **Lembretes de horário**: o cliente e o profissional recebem um aviso na véspera e 1 hora antes do serviço combinado. Se ainda não foi pago, o lembrete diz isso (o cliente lembra de pagar; o profissional sabe que não deve sair). Sem endereço nem valores no texto do push
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Disputas resolvidas pela equipe**: sem acordo, um administrador vê as provas dos dois lados
@@ -379,6 +380,7 @@ computador. Uma variável definida no sistema vale mais que a do arquivo.
 `PROVEDOR_PAGAMENTO` (com Asaas: `ASAAS_API_KEY`, `ASAAS_AMBIENTE=producao` e `ASAAS_WEBHOOK_TOKEN`),
 `EMAIL_MODO` e `PROXIES_CONFIAVEIS` (IPs do seu proxy, ou `nenhum`). Se alguma ainda estiver com o valor de exemplo, a API **não inicia** e diz o que falta.
 Opcional: `URL_PUBLICA_API` (endereço público fixo usado nos links que a API monta).
+Lembretes de horário: ligados por padrão (`LEMBRETES_ATIVOS=0` desliga; `LEMBRETES_INTERVALO_SEGUNDOS`, padrão 60, é de quanto em quanto tempo a API confere). Com mais de um servidor rodando, não há aviso repetido: cada lembrete é marcado no pedido antes de sair.
 
 Abra **http://127.0.0.1:8000/docs** para testar todos os endpoints pelo navegador.
 Para as rotas protegidas, clique em **Authorize** e entre com um usuário do `seed.py`.
