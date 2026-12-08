@@ -333,12 +333,38 @@ class FotoResposta(BaseModel):
 
 
 # ---------- Serviço ----------
+# Duração de um trabalho: de 30 em 30 minutos, de meia hora até 12 horas
+# (as mesmas regras de app/agenda.py). None = "a combinar".
+DURACAO_PASSO, DURACAO_MINIMA, DURACAO_MAXIMA = 30, 30, 720
+
+
+def validar_duracao(valor: int | None) -> int | None:
+    if valor is None:
+        return None
+    if valor < DURACAO_MINIMA or valor > DURACAO_MAXIMA or valor % DURACAO_PASSO:
+        raise ValueError("A duração vai de 30 minutos a 12 horas, de meia em meia hora")
+    return valor
+
+
+def para_horario_local(valor: datetime) -> datetime:
+    # Se vier com fuso horário (ex.: -03:00), convertemos para o horário local sem fuso,
+    # que é como guardamos no banco
+    if valor.tzinfo is not None:
+        valor = valor.astimezone().replace(tzinfo=None)
+    return valor
+
+
 class ServicoCriar(BaseModel):
     titulo: str = Field(min_length=3, max_length=120)
     descricao: str | None = None
     preco: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     unidade_preco: UnidadePreco
     categoria_id: int
+    # Quanto tempo o trabalho costuma levar (60 = 1h, 240 = meio período,
+    # 480 = dia inteiro). null = "a combinar" com o cliente.
+    duracao_minutos: int | None = Field(60, description="Em minutos. null = a combinar")
+
+    _duracao = field_validator("duracao_minutos")(classmethod(lambda cls, v: validar_duracao(v)))
 
 
 class ServicoAtualizar(BaseModel):
@@ -352,6 +378,10 @@ class ServicoAtualizar(BaseModel):
     unidade_preco: UnidadePreco | None = None
     categoria_id: int | None = None
     ativo: bool | None = None
+    # null aqui É permitido: vira "a combinar"
+    duracao_minutos: int | None = None
+
+    _duracao = field_validator("duracao_minutos")(classmethod(lambda cls, v: validar_duracao(v)))
 
     # "Não enviar" o campo = não mudar. Mas enviar null num campo obrigatório
     # (ex.: {"preco": null}) é erro: um serviço não pode ficar sem preço.
@@ -386,6 +416,7 @@ class ServicoNoPerfil(BaseModel):
     descricao: str | None
     preco: Decimal
     unidade_preco: UnidadePreco
+    duracao_minutos: int | None = None  # None = "a combinar"
     ativo: bool
     categoria: CategoriaResposta
     fotos: list[FotoResposta]
@@ -415,10 +446,7 @@ class PedidoCriar(BaseModel):
     @field_validator("data_desejada")
     @classmethod
     def data_no_futuro(cls, valor: datetime) -> datetime:
-        # Se vier com fuso horário (ex.: -03:00), convertemos para o horário local sem fuso,
-        # que é como guardamos no banco
-        if valor.tzinfo is not None:
-            valor = valor.astimezone().replace(tzinfo=None)
+        valor = para_horario_local(valor)
         if valor <= datetime.now():
             raise ValueError("A data desejada precisa ser no futuro")
         return valor
@@ -444,6 +472,7 @@ class ServicoResumo(BaseModel):
     titulo: str
     # O app usa para saber se o pedido é "sob orçamento" (aí o profissional não aceita direto)
     unidade_preco: UnidadePreco
+    duracao_minutos: int | None = None  # a duração do anúncio (None = a combinar)
 
 
 class PagamentoResumo(BaseModel):
@@ -489,12 +518,48 @@ class OrcamentoResposta(BaseModel):
     aceitar: bool
 
 
+class HorarioPropor(BaseModel):
+    """O profissional propõe outro dia/hora e quanto tempo o trabalho vai levar."""
+    data: datetime = Field(description="Novo começo. Ex.: 2027-01-15T14:00:00")
+    duracao_minutos: int = Field(description="Quanto tempo o trabalho leva, em minutos (30 a 720)")
+
+    @field_validator("data")
+    @classmethod
+    def _data(cls, valor: datetime) -> datetime:
+        valor = para_horario_local(valor)
+        if valor <= datetime.now():
+            raise ValueError("O novo horário precisa ser no futuro")
+        if valor.second or valor.microsecond or valor.minute % 5:
+            raise ValueError("Escolha um horário de 5 em 5 minutos (ex.: 14:00, 14:05)")
+        return valor
+
+    _duracao = field_validator("duracao_minutos")(classmethod(lambda cls, v: validar_duracao(v)))
+
+
+class HorarioResposta(BaseModel):
+    aceitar: bool
+
+
+class TempoEstender(BaseModel):
+    """O trabalho vai passar do previsto: quanto tempo a mais (de 30 em 30 minutos)."""
+    minutos: int = Field(ge=30, le=480, description="Ex.: 60 = mais 1 hora")
+
+    @field_validator("minutos")
+    @classmethod
+    def _minutos(cls, valor: int) -> int:
+        if valor % DURACAO_PASSO:
+            raise ValueError("Estenda de meia em meia hora (30, 60, 90...)")
+        return valor
+
+
 class PedidoResposta(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     status: StatusPedido
     data_desejada: datetime
+    # Quanto tempo o trabalho segura da agenda (None = a combinar)
+    duracao_minutos: int | None = None
     endereco: str
     observacoes: str | None
     preco_no_pedido: Decimal  # o que o cliente paga
@@ -515,6 +580,12 @@ class PedidoResposta(BaseModel):
     orcamento_enviado_em: datetime | None = None
     orcamento_aceito: bool | None = None
     orcamento_respondido_em: datetime | None = None
+    # Outro horário proposto pelo profissional (vazio enquanto ele não propôs)
+    horario_proposto: datetime | None = None
+    duracao_proposta: int | None = None
+    horario_proposto_em: datetime | None = None
+    horario_aceito: bool | None = None
+    horario_respondido_em: datetime | None = None
     # Código de início: só aparece para o CLIENTE (para o prestador, sempre vazio).
     # Se o prestador visse, poderia "iniciar" sem ter ido até a casa.
     codigo_inicio: str | None = None

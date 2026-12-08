@@ -6,7 +6,7 @@ Agenda do profissional (as regras ficam em app/agenda.py).
 """
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -77,19 +77,31 @@ def salvar_agenda(
 
 
 @router.get("/prestadores/{prestador_id}/horarios-livres", response_model=schemas.HorariosLivres, tags=["Perfil do prestador"])
-def horarios_livres(prestador_id: int, db: Session = Depends(get_db)):
+def horarios_livres(
+    prestador_id: int,
+    servico_id: int | None = Query(None, description="O anúncio escolhido: só aparecem os horários em que ele cabe"),
+    db: Session = Depends(get_db),
+):
     """
     Os horários livres dos próximos 60 dias (a partir de amanhã), só nos dias
     que o profissional marcou no calendário, de 30 em 30 minutos ("08:00", "08:30"...).
+    Com servico_id, só os começos em que o trabalho CABE INTEIRO (ex.: um
+    serviço de dia inteiro só pode começar de manhã cedo).
     Pública, como o perfil: mostra só "livre", nunca de quem é o pedido que ocupa.
     """
     prestador = buscar_prestador_publico(prestador_id, db)
+    duracao = None
+    if servico_id is not None:
+        servico = db.get(models.Servico, servico_id)
+        if not servico or servico.prestador_id != prestador.id or not servico.ativo or servico.excluido_em:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Serviço não encontrado")
+        duracao = servico.duracao_minutos
     if not agenda.tem_agenda(db, prestador.id):
         return schemas.HorariosLivres(tem_agenda=False, dias=[])
     return schemas.HorariosLivres(
         tem_agenda=True,
         dias=[
             schemas.DiaLivre(data=dia, horarios=[agenda.texto_hora(m) for m in minutos])
-            for dia, minutos in agenda.horarios_livres(db, prestador.id)
+            for dia, minutos in agenda.horarios_livres(db, prestador.id, duracao)
         ],
     )
