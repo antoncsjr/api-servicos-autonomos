@@ -12,10 +12,15 @@ Regras (Python puro, como em regras_pedido.py, fácil de testar):
   os começos em que o trabalho CABE INTEIRO no dia. Se o trabalho atravessa a
   pausa, ele termina mais tarde (o profissional para para o almoço).
 - Um pedido ativo (pendente, aceito ou em andamento) segura a agenda pelo
-  tempo dele: nenhum outro trabalho pode se sobrepor.
+  tempo dele: nenhum outro trabalho pode se sobrepor. Assim que o cliente
+  PEDE, o horário fica reservado; se o profissional recusa (ou o cliente
+  cancela), ele volta a ficar livre; se aceita, continua ocupado.
 - Serviço "a combinar" (sem duração) segura 1 hora até os dois combinarem.
-- Quem não montou a agenda continua como antes: o cliente escolhe qualquer horário.
+- Quem não montou a agenda: o cliente escolhe o horário que quiser, desde que
+  não bata em outro pedido ativo do profissional.
 """
+import threading
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
@@ -38,6 +43,16 @@ INTERVALO_MINUTOS = 30  # de quanto em quanto tempo o cliente pode marcar o come
 DURACAO_PADRAO_MINUTOS = 60
 # Durações aceitas: de 30 em 30 minutos, de meia hora até 12 horas
 DURACAO_MINIMA, DURACAO_MAXIMA = 30, 720
+
+# Uma reserva por vez na agenda de cada profissional: dois clientes que pedem o
+# MESMO horário no mesmo instante não podem passar os dois pela conferência.
+# Quem chega primeiro reserva; o segundo já encontra o horário ocupado.
+# (Com vários servidores, isso teria de ser uma trava no banco, como na carteira.)
+_travas: dict[int, threading.Lock] = defaultdict(threading.Lock)
+
+
+def trava_da_agenda(prestador_id: int) -> threading.Lock:
+    return _travas[prestador_id]
 
 
 def texto_hora(minutos: int) -> str:
@@ -158,6 +173,30 @@ def horarios_livres(
     return resultado
 
 
+def horarios_reservados(
+    db: Session, prestador_id: int, duracao: int | None = None, agora: datetime | None = None,
+) -> list[tuple[date, list[int]]]:
+    """
+    Para quem NÃO montou a agenda: os começos (de 30 em 30 minutos) que já não
+    dá para pedir, porque um trabalho desta duração bateria num pedido ativo.
+    Mesmo período de horarios_livres; só os dias que têm algum pedido.
+    """
+    duracao = duracao_de(duracao)
+    agora = agora or datetime.now()
+    primeiro = agora.date() + timedelta(days=1)
+    ultimo = primeiro + timedelta(days=DIAS_A_FRENTE - 1)
+    pedidos = ocupados(db, prestador_id, _dia_inteiro(primeiro)[0], _dia_inteiro(ultimo)[1])
+    resultado = []
+    for data in sorted({quando.date() for quando, _ in pedidos}):
+        tomados = _trechos_tomados(data, pedidos, None)
+        minutos = [
+            m for m in range(0, 24 * 60, INTERVALO_MINUTOS)
+            if _sobrepoe(m, m + duracao, tomados)
+        ]
+        resultado.append((data, minutos))
+    return resultado
+
+
 def horario_disponivel(db: Session, prestador_id: int, quando: datetime, duracao: int | None = None) -> bool:
     """O cliente pode pedir para ESTE dia e horário? (Só vale para quem tem agenda.)"""
     if quando.second or quando.microsecond:
@@ -170,12 +209,12 @@ def horario_disponivel(db: Session, prestador_id: int, quando: datetime, duracao
 
 
 def choca_com_outro_pedido(
-    db: Session, prestador_id: int, quando: datetime, duracao: int, ignorar_pedido_id: int,
+    db: Session, prestador_id: int, quando: datetime, duracao: int, ignorar_pedido_id: int | None = None,
 ) -> bool:
     """
-    Para combinar outro horário ou estender o tempo: o trabalho bateria em
-    OUTRO pedido ativo do profissional? (Aqui não exigimos dia marcado: quem
-    propõe é o próprio profissional, ele conhece a própria agenda.)
+    O trabalho bateria em OUTRO pedido ativo do profissional? Usado no pedido
+    de quem não montou a agenda, ao combinar outro horário e ao estender o
+    tempo. (Aqui não exigimos dia marcado.)
     """
     dias = dias_marcados(db, prestador_id, quando.date(), quando.date())
     dia = dias[0] if dias else None
