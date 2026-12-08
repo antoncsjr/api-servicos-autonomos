@@ -17,6 +17,11 @@ NUNCA DUAS VEZES: cada pedido guarda quando cada lembrete saiu. Antes de mandar,
 um UPDATE "marca SE ainda estiver vazio": com dois servidores rodando ao mesmo
 tempo, só um consegue marcar, e só esse manda.
 
+O MESMO RELÓGIO também:
+  - conclui os pedidos cujo prazo de confirmação venceu (e avisa os dois), sem
+    esperar alguém abrir o app (veja concluir_prazos_vencidos);
+  - lembra o cliente de AVALIAR, uma vez, 1 dia depois do serviço concluído.
+
 Privacidade: como todo push, o texto não leva endereço, telefone nem valores.
 Para rodar uma vez na mão: python -m app.lembretes
 """
@@ -29,6 +34,7 @@ from sqlalchemy.orm import Session
 
 from app import config, models, notificacoes
 from app.pagamentos import esta_pago
+from app.security import agora_utc
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +43,10 @@ log = logging.getLogger(__name__)
 VESPERA = timedelta(hours=24)
 VESPERA_ATE = timedelta(hours=2)
 UMA_HORA = timedelta(hours=1)
+# Avaliar: 1 dia depois de concluir (dá tempo de avaliar sozinho, sem ser
+# cobrado). Depois de 7 dias não lembra mais: aviso de serviço antigo é chato.
+AVALIAR_DEPOIS = timedelta(days=1)
+AVALIAR_ATE = timedelta(days=7)
 
 
 def hora_curta(quando: datetime) -> str:
@@ -118,6 +128,50 @@ def enviar_lembretes(db: Session, agora: datetime | None = None) -> int:
     return lembrados
 
 
+def enviar_lembretes_de_avaliar(db: Session, agora: datetime | None = None) -> int:
+    """
+    Lembra o cliente de avaliar, UMA vez. Só pedidos concluídos sem avaliação,
+    que o cliente não tirou da lista (tirar da lista = "não quero mais ver").
+    'agora' em UTC, como concluido_em.
+    """
+    agora = agora or agora_utc()
+    candidatos = db.scalars(
+        select(models.Pedido).where(
+            models.Pedido.status == models.StatusPedido.CONCLUIDO,
+            models.Pedido.concluido_em <= agora - AVALIAR_DEPOIS,
+            models.Pedido.concluido_em > agora - AVALIAR_ATE,
+            models.Pedido.lembrete_avaliar_em.is_(None),
+            models.Pedido.arquivado_cliente_em.is_(None),
+            ~models.Pedido.avaliacao.has(),
+        )
+    ).all()
+    lembrados = 0
+    for pedido in candidatos:
+        marcou = db.execute(
+            update(models.Pedido)
+            .where(models.Pedido.id == pedido.id, models.Pedido.lembrete_avaliar_em.is_(None))
+            .values(lembrete_avaliar_em=agora)
+        ).rowcount == 1
+        db.commit()
+        if marcou:
+            notificacoes.avisar(
+                db, pedido.cliente, "lembrete_avaliar", "Como foi o serviço?",
+                f"Conte como foi \"{pedido.servico.titulo}\" com {notificacoes.primeiro_nome(pedido.prestador)}. "
+                "Sua avaliação ajuda outras pessoas a escolher.", pedido,
+            )
+            lembrados += 1
+    return lembrados
+
+
+def rodar_uma_vez(db: Session) -> None:
+    """Uma volta do relógio: prazos vencidos, lembretes de horário e de avaliar."""
+    from app.routers.pedidos import concluir_prazos_vencidos  # aqui dentro: evita import circular
+
+    concluir_prazos_vencidos(db)
+    enviar_lembretes(db)
+    enviar_lembretes_de_avaliar(db)
+
+
 # ---------------------------------------------------------------------------
 # O relógio: uma thread que acorda de minuto em minuto
 # ---------------------------------------------------------------------------
@@ -130,9 +184,9 @@ def _rodar_em_loop() -> None:
     while not _parar.wait(config.LEMBRETES_INTERVALO_SEGUNDOS):
         try:
             with SessionLocal() as db:
-                enviar_lembretes(db)
+                rodar_uma_vez(db)
         except Exception:  # um erro (ex.: banco ocupado) não pode matar o relógio
-            log.exception("Falha ao enviar lembretes; tento de novo no próximo minuto")
+            log.exception("Falha numa volta do relógio; tento de novo no próximo minuto")
 
 
 def iniciar_relogio() -> None:
@@ -151,4 +205,5 @@ if __name__ == "__main__":
     from app.database import SessionLocal
 
     with SessionLocal() as sessao:
-        print(f"{enviar_lembretes(sessao)} pedido(s) lembrado(s)")
+        rodar_uma_vez(sessao)
+    print("Prazos e lembretes em dia.")

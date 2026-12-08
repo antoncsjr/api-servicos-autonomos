@@ -140,6 +140,24 @@ def avisar_mudanca_de_status(db: Session, pedido: models.Pedido, quem_fez: model
     avisar(db, outra, tipo, titulo, texto.format(quem=primeiro_nome(quem_fez), servico=pedido.servico.titulo), pedido)
 
 
+def avisar_conclusao_pelo_prazo(db: Session, pedido: models.Pedido) -> None:
+    """
+    O cliente não confirmou nem contestou dentro do prazo: o pedido foi
+    concluído sozinho. Os DOIS precisam saber (ninguém apertou nada).
+    """
+    servico = pedido.servico.titulo
+    avisar(
+        db, pedido.prestador, "pedido_concluido", "Serviço concluído",
+        f"O prazo para {primeiro_nome(pedido.cliente)} confirmar \"{servico}\" terminou. "
+        "O serviço foi concluído e o pagamento vai para a sua conta.", pedido,
+    )
+    avisar(
+        db, pedido.cliente, "pedido_concluido", "Serviço concluído",
+        f"\"{servico}\" foi concluído porque o prazo para confirmar terminou. "
+        f"Conte como foi: avalie {primeiro_nome(pedido.prestador)}.", pedido,
+    )
+
+
 def avisar_mensagem(db: Session, pedido: models.Pedido, autor: models.Usuario) -> None:
     """
     "Nova mensagem de Ana" (sem o texto: o chat é privado).

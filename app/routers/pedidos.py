@@ -47,31 +47,43 @@ def gerar_codigo() -> str:
 
 def concluir_prazos_vencidos(db: Session) -> None:
     """
-    Pedidos "aguardando confirmação" cujo prazo já passou viram "concluído".
+    Pedidos "aguardando confirmação" cujo prazo já passou viram "concluído",
+    e os dois lados recebem um aviso (antes ninguém ficava sabendo).
 
-    Por que aqui, e não num relógio que roda sozinho? Porque é simples e sempre
-    certo: TODA rota de pedido chama esta função antes de responder, então
-    ninguém nunca vê um pedido vencido como se ainda estivesse aguardando.
-    (Também dá para rodar de hora em hora: python -m app.routers.pedidos)
+    Quem chama: o RELÓGIO da API (app/lembretes.py, de minuto em minuto) e,
+    por garantia, TODA rota de pedido antes de responder. Assim ninguém nunca
+    vê um pedido vencido como se ainda estivesse aguardando, mesmo que o
+    relógio esteja desligado. (Também dá para rodar na mão: python -m app.routers.pedidos)
 
-    Um UPDATE só, direto no banco: rápido mesmo com muitos pedidos.
+    Cada pedido é concluído com um UPDATE "só se AINDA estiver aguardando":
+    se o relógio e uma requisição chegarem juntos, só um conclui e só esse avisa.
 
     "Mas GET não devia mudar nada?" A regra existe para que repetir um GET seja
     seguro. Aqui continua sendo: isto só aplica um prazo que JÁ venceu (não é uma
     ação de quem chamou), e rodar 1 ou 100 vezes dá o mesmo resultado.
     """
     agora = agora_utc()
-    db.execute(
-        update(models.Pedido)
-        .where(
+    vencidos = db.scalars(
+        select(models.Pedido.id).where(
             models.Pedido.status == models.StatusPedido.AGUARDANDO_CONFIRMACAO,
             models.Pedido.prazo_confirmacao <= agora,
         )
-        .values(status=models.StatusPedido.CONCLUIDO, concluido_em=agora, concluido_automaticamente=True)
-    )
+    ).all()
+    concluidos = []
+    for pedido_id in vencidos:
+        resultado = db.execute(
+            update(models.Pedido)
+            .where(models.Pedido.id == pedido_id,
+                   models.Pedido.status == models.StatusPedido.AGUARDANDO_CONFIRMACAO)
+            .values(status=models.StatusPedido.CONCLUIDO, concluido_em=agora, concluido_automaticamente=True)
+        )
+        if resultado.rowcount == 1:
+            concluidos.append(pedido_id)
     db.commit()
     # Concluído pelo prazo também libera o pagamento ao prestador
     sincronizar_pagamentos(db)
+    for pedido_id in concluidos:
+        notificacoes.avisar_conclusao_pelo_prazo(db, db.get(models.Pedido, pedido_id))
 
 
 def para_resposta(pedido: models.Pedido, usuario: models.Usuario) -> schemas.PedidoResposta:
