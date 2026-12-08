@@ -158,5 +158,8 @@ def trocar_senha(
     # derruba TODAS as sessões. Aí, quando o aparelho do invasor tentasse renovar,
     # derrubaria também a sessão nova do dono! Apagado, o token só vira "inválido".
     db.execute(delete(models.RefreshToken).where(models.RefreshToken.usuario_id == usuario.id))
+    # Os celulares que recebiam os avisos também saem (o de um invasor pararia de
+    # receber). O app registra ESTE celular de novo logo depois de trocar a senha.
+    db.execute(delete(models.AparelhoPush).where(models.AparelhoPush.usuario_id == usuario.id))
     db.commit()  # grava a senha nova e a limpeza das sessões juntas
     return emitir_tokens(usuario.id, db)

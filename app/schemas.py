@@ -80,6 +80,33 @@ def normalizar_cidade(valor: str) -> str:
     return valor
 
 
+# ---------- Notificações ----------
+class NotificacaoResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    tipo: str
+    titulo: str
+    texto: str
+    pedido_id: int | None
+    criada_em: datetime
+    lida_em: datetime | None
+
+
+class NotificacoesNaoLidas(BaseModel):
+    total: int
+
+
+class MarcarNotificacoesLidas(BaseModel):
+    """Sem pedido_id: marca TODAS. Com pedido_id: só as daquele pedido."""
+    pedido_id: int | None = None
+
+
+class AparelhoEntrada(BaseModel):
+    """O endereço de push que o app recebe da Expo: ExponentPushToken[xxxxxxxx]."""
+    token: str = Field(max_length=200, pattern=r"^Expo(nent)?PushToken\[[A-Za-z0-9_\-]+\]$")
+
+
 class CidadeResposta(BaseModel):
     """Uma cidade da lista do IBGE. id = código do município no IBGE."""
     id: int
@@ -573,6 +600,9 @@ class ExportacaoDados(BaseModel):
     avaliacoes_feitas: list[AvaliacaoResposta]
     avaliacoes_recebidas: list[AvaliacaoResposta]
     mensagens_enviadas: list[MensagemResposta]
+    avisos_recebidos: list[NotificacaoResposta] = []
+    # Quantos celulares recebem push (o endereço em si é técnico e não ajuda a pessoa)
+    celulares_com_notificacao: int = 0
     sessoes_ativas: int
 
 

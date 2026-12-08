@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app import config, models, schemas
+from app import config, models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import exigir_cadastro_completo, get_usuario_atual
 from app.pagamentos import calcular_valores, esta_pago, sincronizar_pagamentos
@@ -131,6 +131,10 @@ def criar_pedido(
     db.add(pedido)
     db.commit()
     db.refresh(pedido)
+    notificacoes.avisar(
+        db, pedido.prestador, "novo_pedido", "Novo pedido!",
+        f"{notificacoes.primeiro_nome(cliente)} quer contratar \"{servico.titulo}\". Responda pelo app.", pedido,
+    )
     return para_resposta(pedido, cliente)
 
 
@@ -202,6 +206,7 @@ def mudar_status(
     # Concluído -> libera o dinheiro; cancelado -> devolve (ou anula a cobrança)
     sincronizar_pagamentos(db)
     db.refresh(pedido)
+    notificacoes.avisar_mudanca_de_status(db, pedido, usuario)  # avisa a OUTRA pessoa
     return para_resposta(pedido, usuario)
 
 
@@ -248,6 +253,10 @@ def iniciar_com_codigo(
     pedido.tentativas_codigo = 0
     db.commit()
     db.refresh(pedido)
+    notificacoes.avisar(
+        db, pedido.cliente, "servico_iniciado", "Serviço iniciado",
+        f"{notificacoes.primeiro_nome(prestador)} começou \"{pedido.servico.titulo}\".", pedido,
+    )
     return para_resposta(pedido, prestador)
 
 
@@ -275,6 +284,11 @@ def contestar(
     pedido.contestado_em = agora_utc()
     db.commit()
     db.refresh(pedido)
+    notificacoes.avisar(
+        db, pedido.prestador, "servico_contestado", "Serviço contestado",
+        f"{notificacoes.primeiro_nome(cliente)} contou um problema em \"{pedido.servico.titulo}\". Veja o motivo no app.",
+        pedido,
+    )
     return para_resposta(pedido, cliente)
 
 
