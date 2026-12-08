@@ -3,6 +3,8 @@ Chat do pedido: cliente e prestador conversam dentro do pedido.
 
 - GET  /pedidos/{id}/mensagens          -> a conversa (ou só as novas, com ?depois_de=)
 - POST /pedidos/{id}/mensagens          -> envia uma mensagem
+- POST /pedidos/{id}/mensagens/foto     -> envia uma FOTO (com legenda opcional)
+- GET  /pedidos/{id}/mensagens/{m}/foto -> a foto (exige login: é privada)
 - POST /pedidos/{id}/mensagens/lidas    -> marca como lidas as mensagens da outra pessoa
 - GET  /me/mensagens-nao-lidas          -> quantas mensagens não lidas (para as "bolinhas")
 
@@ -12,11 +14,12 @@ GET ...?depois_de=<id da última que já tem>. Só vem o que é novo, então a
 resposta é pequena. É o jeito mais simples e funciona bem para começar;
 um chat em tempo real de verdade usaria WebSocket (fica para o futuro).
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import models, notificacoes, schemas
+from app import arquivos, models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.routers.pedidos import buscar_pedido_do_usuario
@@ -29,6 +32,23 @@ router = APIRouter(tags=["Chat do pedido"])
 # (dá para LER o histórico, mas não escrever). Concluído continua aberto:
 # o cliente pode precisar falar de garantia, um ajuste, etc.
 STATUS_CONVERSA_FECHADA = [models.StatusPedido.RECUSADO, models.StatusPedido.CANCELADO]
+
+
+def pedido_onde_pode_escrever(pedido_id: int, usuario: models.Usuario, db: Session) -> models.Pedido:
+    """As mesmas regras para mandar texto ou foto."""
+    pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)
+    if pedido.status in STATUS_CONVERSA_FECHADA:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Conversa encerrada: este pedido foi recusado ou cancelado.",
+        )
+    if ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
+        # Ler o histórico continua possível (é prova); escrever, não
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Não é possível enviar mensagens nesta conversa. Se precisar, cancele ou conteste o pedido pelo app.",
+        )
+    return pedido
 
 
 @router.get("/pedidos/{pedido_id}/mensagens", response_model=list[schemas.MensagemResposta])
@@ -60,25 +80,59 @@ def enviar_mensagem(
     usuario: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
-    pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)
-    if pedido.status in STATUS_CONVERSA_FECHADA:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "Conversa encerrada: este pedido foi recusado ou cancelado.",
-        )
-    if ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
-        # Ler o histórico continua possível (é prova); escrever, não
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN,
-            "Não é possível enviar mensagens nesta conversa. Se precisar, cancele ou conteste o pedido pelo app.",
-        )
-
+    pedido = pedido_onde_pode_escrever(pedido_id, usuario, db)
     mensagem = models.Mensagem(pedido_id=pedido.id, autor_id=usuario.id, texto=dados.texto)
     db.add(mensagem)
     db.commit()
     db.refresh(mensagem)
     notificacoes.avisar_mensagem(db, pedido, usuario)
     return mensagem
+
+
+@router.post(
+    "/pedidos/{pedido_id}/mensagens/foto",
+    response_model=schemas.MensagemResposta,
+    status_code=status.HTTP_201_CREATED,
+)
+async def enviar_foto(
+    pedido_id: int,
+    foto: UploadFile = File(..., description="Imagem JPG, PNG ou WEBP de até 5 MB"),
+    texto: str = Form("", max_length=schemas.LIMITE_MENSAGEM, description="Legenda (opcional)"),
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    Ex.: o cliente mostra o vazamento ANTES do orçamento; o prestador mostra
+    como ficou. A foto fica na pasta PRIVADA: só os dois do pedido veem.
+    """
+    pedido = pedido_onde_pode_escrever(pedido_id, usuario, db)
+    conteudo, extensao = await arquivos.ler_imagem(foto)
+    mensagem = models.Mensagem(
+        pedido_id=pedido.id, autor_id=usuario.id, texto=texto.strip(),
+        foto=arquivos.salvar_imagem_privada(conteudo, extensao),
+    )
+    db.add(mensagem)
+    db.commit()
+    db.refresh(mensagem)
+    notificacoes.avisar_mensagem(db, pedido, usuario)
+    return mensagem
+
+
+@router.get("/pedidos/{pedido_id}/mensagens/{mensagem_id}/foto", response_class=FileResponse)
+def ver_foto(
+    pedido_id: int,
+    mensagem_id: int,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)  # quem não participa: 404
+    mensagem = db.get(models.Mensagem, mensagem_id)
+    if mensagem is None or mensagem.pedido_id != pedido.id or not mensagem.foto:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
+    caminho = arquivos.caminho_privado(mensagem.foto)
+    if not caminho.exists():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
+    return FileResponse(caminho, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.post("/pedidos/{pedido_id}/mensagens/lidas", status_code=status.HTTP_204_NO_CONTENT)
