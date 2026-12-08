@@ -511,11 +511,12 @@ class CobrancaResposta(BaseModel):
 
 
 class TaxaPlataforma(BaseModel):
-    percentual: Decimal  # a taxa que vale HOJE (0 durante o lançamento)
+    percentual: Decimal  # a porcentagem que vale HOJE (menor durante o lançamento)
+    minimo: Decimal  # a taxa nunca fica abaixo disto, em reais
     descricao: str
-    # Lançamento: até quando a taxa é zero, e quanto passa a ser depois
+    # Lançamento: até quando vale a taxa menor, e quanto passa a ser depois
     # (vazio = não há promoção)
-    gratis_ate: date | None = None
+    lancamento_ate: date | None = None
     percentual_depois: Decimal | None = None
 
 

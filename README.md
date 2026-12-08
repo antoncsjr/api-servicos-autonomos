@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-589%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-590%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -49,7 +49,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Fotos no chat**: privadas, só para os dois do pedido (e para a equipe, numa disputa)
 - **Selo de perfil verificado**: dado só pela equipe, depois de conferir a identidade por fora do app
 - **Pedidos** com ciclo de vida controlado por uma máquina de estados
-- **Pagamento** com taxa de 5% do app (**0% no lançamento, até 31/03/2027**), dinheiro retido até a conclusão e aviso assinado do intermediador
+- **Pagamento** com taxa de 5% do app (**3,5% no lançamento, até 31/03/2027**; mínimo de R$ 2,50 por pedido), dinheiro retido até a conclusão e aviso assinado do intermediador
 - **Carteira do profissional**: o dinheiro liberado fica disponível para **saque via Pix**, com chave protegida por senha
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
@@ -145,8 +145,12 @@ O cliente paga o preço anunciado; o Home In Work fica com **5%**, descontados d
 (ex.: serviço de R$ 120,00 → prestador recebe R$ 114,00). A taxa é calculada e **congelada no pedido**,
 então o prestador vê quanto recebe antes de aceitar. As regras ficam em [app/pagamentos.py](app/pagamentos.py).
 
-**Lançamento sem taxa:** até a data de `TAXA_LANCAMENTO_ATE` (padrão `2027-03-31`; vazio desliga) a taxa é 0%.
-Como a taxa é congelada no pedido, quem pediu no lançamento continua sem taxa mesmo depois da data.
+**Taxa de lançamento:** até a data de `TAXA_LANCAMENTO_ATE` (padrão `2027-03-31`; vazio desliga) a taxa é
+`TAXA_LANCAMENTO_PERCENTUAL` (padrão 3,5%), que só cobre o custo do intermediador. Como a taxa é congelada no
+pedido, quem pediu no lançamento continua com ela mesmo depois da data.
+
+**Taxa mínima:** o intermediador cobra um valor fixo por pagamento (ex.: Pix), então a taxa nunca fica abaixo de
+`TAXA_MINIMA` (padrão R$ 2,50) nem acima do preço. Ex.: serviço de R$ 40 com 3,5% → taxa de R$ 2,50.
 
 **Carteira e saque:** o saldo da carteira não é um número guardado: é sempre **calculado** (pagamentos
 liberados menos saques pedidos ou pagos), então não há saldo para adulterar. O profissional cadastra uma chave
@@ -314,7 +318,7 @@ erDiagram
 | POST | `/pedidos/{id}/horario/responder` | cliente do pedido | Aceita (o pedido passa a valer nesse horário) ou recusa a proposta |
 | POST | `/pedidos/{id}/estender` | prestador do pedido | O trabalho vai levar mais tempo: ocupa mais da agenda e avisa o cliente |
 | POST | `/pedidos/{id}/pagamento` | cliente do pedido | Cria a cobrança (pedido aceito) e devolve o link de pagamento |
-| GET | `/pagamentos/taxa` | público | Taxa atual do Home In Work (no lançamento, também `gratis_ate` e `percentual_depois`) |
+| GET | `/pagamentos/taxa` | público | Taxa atual do Home In Work e o mínimo em reais (no lançamento, também `lancamento_ate` e `percentual_depois`) |
 | POST | `/pagamentos/webhook/{provedor}` | intermediador | Aviso assinado de pagamento aprovado |
 | POST | `/pedidos/{id}/avaliacao` | cliente do pedido | Avalia um pedido concluído (nota, comentário e pontos fortes) |
 | GET | `/prestadores/{id}/avaliacoes` | público | Média, pontos fortes mais citados e lista de avaliações (com as respostas) |
