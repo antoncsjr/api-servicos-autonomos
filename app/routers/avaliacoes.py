@@ -2,6 +2,9 @@
 Avaliações: depois que o pedido é concluído, o cliente dá uma nota de 1 a 5,
 pode escrever um comentário e marcar até 3 pontos fortes do prestador.
 
+E o contrário: o PROFISSIONAL dá uma nota ao cliente (só a nota). Quem vai
+entrar na casa de alguém merece saber como foi para os colegas.
+
 Regras de negócio:
   - Só o CLIENTE do pedido pode avaliar.
   - Só pedidos CONCLUÍDOS podem ser avaliados.
@@ -15,7 +18,7 @@ from sqlalchemy.orm import Session
 from app import models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
-from app.routers.pedidos import buscar_pedido_do_usuario
+from app.routers.pedidos import buscar_pedido_do_usuario, para_resposta
 from app.routers.prestadores import buscar_prestador_publico, contar_pontos_fortes
 from app.security import agora_utc
 
@@ -59,6 +62,29 @@ def avaliar_pedido(
     db.commit()
     db.refresh(avaliacao)
     return avaliacao
+
+
+@router.post("/pedidos/{pedido_id}/avaliacao-cliente", response_model=schemas.PedidoResposta)
+def avaliar_cliente(
+    pedido_id: int,
+    dados: schemas.AvaliacaoClienteCriar,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """O profissional avalia o cliente: só pedido concluído, uma vez por pedido."""
+    pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)
+    if usuario.id != pedido.prestador_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Apenas o profissional do pedido avalia o cliente")
+    if pedido.status != models.StatusPedido.CONCLUIDO:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Só é possível avaliar o cliente depois de concluído")
+    if pedido.nota_cliente is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Você já avaliou este cliente neste pedido")
+    pedido.nota_cliente = dados.nota
+    pedido.cliente_avaliado_em = agora_utc()
+    db.commit()
+    db.refresh(pedido)
+    # Sem aviso ao cliente, de propósito: a nota é para outros profissionais
+    return para_resposta(pedido, usuario)
 
 
 @router.get("/prestadores/{prestador_id}/avaliacoes", response_model=schemas.AvaliacoesDoPrestador)
