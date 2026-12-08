@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-610%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-611%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -52,7 +52,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Selo de perfil verificado**: dado só pela equipe, depois de conferir a identidade por fora do app
 - **Pedidos** com ciclo de vida controlado por uma máquina de estados
 - **Pagamento** com taxa de 5% do app (**3,5% no lançamento, até 31/03/2027**; mínimo de R$ 2,50 por pedido), dinheiro retido até a conclusão e aviso assinado do intermediador
-- **Carteira do profissional**: o dinheiro liberado fica disponível para **saque via Pix**, com chave protegida por senha
+- **Ganhos do profissional**: a receber, recebido no mês, últimos 6 meses e cada serviço pago (valor, taxa e quanto ficou). O dinheiro vai para a **conta de recebimento dele no Asaas** (subconta): o app não guarda saldo nem chave Pix
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Disputas resolvidas pela equipe**: sem acordo, um administrador vê as provas dos dois lados
@@ -154,18 +154,24 @@ pedido, quem pediu no lançamento continua com ela mesmo depois da data.
 **Taxa mínima:** o intermediador cobra um valor fixo por pagamento (ex.: Pix), então a taxa nunca fica abaixo de
 `TAXA_MINIMA` (padrão R$ 2,50) nem acima do preço. Ex.: serviço de R$ 40 com 3,5% → taxa de R$ 2,50.
 
-**Carteira e saque:** o saldo da carteira não é um número guardado: é sempre **calculado** (pagamentos
-liberados menos saques pedidos ou pagos), então não há saldo para adulterar. O profissional cadastra uma chave
-Pix (trocar a chave pede a senha e gera aviso, porque é alvo comum de quem invade contas) e saca a partir de
-`SAQUE_MINIMO` (padrão R$ 10,00) ou o saldo todo. A chave aparece sempre mascarada. As regras ficam em
-[app/carteira.py](app/carteira.py).
+**Repasse para a conta de recebimento:** o dinheiro não fica numa "carteira" do app. O profissional abre uma
+**conta de recebimento** em nome dele no Asaas (subconta: `POST /me/conta-recebimento`, pedindo a senha). CPF ou
+CNPJ, nascimento, renda e endereço vão **direto para o Asaas**; a API guarda só o número da conta, o `walletId`
+e a situação da análise. Quando o serviço é concluído, a API transfere a parte dele (já sem a taxa) para essa
+conta (`POST /transfers` com o `walletId`). Ele vê o saldo e manda para o banco pelo próprio Asaas.
+
+Por que não o *split* do Asaas na hora do pagamento? O split paga o profissional assim que o cliente paga,
+**antes** do serviço; a custódia do Asaas só segura quando quem cobra é a própria subconta, e por no máximo
+45 dias. Repassar na conclusão protege o cliente em qualquer prazo (cancelamento, contestação).
+Com o Asaas ligado, quem não tem conta de recebimento não aceita nem orça pedidos (o dinheiro não teria para
+onde ir). No intermediador simulado a conta é opcional.
 
 ```mermaid
 stateDiagram-v2
     [*] --> aguardando: cliente pede o link (depois do aceite)
     aguardando --> retido: aviso ASSINADO do intermediador
     aguardando --> cancelado: pedido cancelado antes de pagar
-    retido --> liberado: pedido concluído (cliente ou prazo de 48h)
+    retido --> liberado: pedido concluído (cliente ou prazo de 48h) + repasse à conta do profissional
     retido --> devolvido: pedido cancelado
 ```
 
@@ -177,10 +183,13 @@ stateDiagram-v2
 - O **código de início só aparece depois do pagamento**: o prestador nunca vai até um serviço não pago.
 - Ninguém "aperta liberar": o dinheiro segue o status do pedido, num único lugar (`sincronizar_pagamentos`).
 - Dois intermediadores com os mesmos métodos: `ProvedorSimulado` (de mentira, para estudar e para os testes)
-  e `ProvedorAsaas` (Pix, cartão e boleto na página do Asaas; saques por Pix). `PROVEDOR_PAGAMENTO` escolhe.
+  e `ProvedorAsaas` (Pix, cartão e boleto na página do Asaas; repasse para a subconta do profissional).
+  `PROVEDOR_PAGAMENTO` escolhe.
 - O Asaas exige o **CPF** do cliente para cobrar: o app pede no primeiro pagamento, ele vai direto para o Asaas
   e a API guarda só o número do cliente lá (`asaas_cliente_id`).
-- Se a conexão cair no meio de um saque, ele fica **em análise** (o saldo não volta): assim ninguém saca duas vezes.
+- Repasse **recusado** pelo Asaas: o pagamento continua retido e a próxima sincronização tenta de novo.
+  Repasse **sem resposta** (a conexão caiu no meio): fica "a conferir" e **não** é repetido sozinho, para
+  ninguém receber duas vezes; a equipe confere no Asaas.
 
 #### Ligar o Asaas (modo de testes)
 
@@ -191,6 +200,10 @@ stateDiagram-v2
    ou os cartões de teste do Asaas; ao voltar ao app, ele confere o pagamento sozinho.
 4. Webhook (opcional enquanto a API está só no seu PC): no painel do Asaas, aponte para
    `https://SEU-ENDERECO/pagamentos/webhook/asaas` e invente um token em `ASAAS_WEBHOOK_TOKEN`.
+   Marque os eventos de cobrança (`PAYMENT_*`), de transferência (`TRANSFER_*`) e de situação da conta
+   (`ACCOUNT_STATUS_*`).
+5. Subcontas: a conta principal do Asaas precisa ser **pessoa jurídica (CNPJ)**. Em produção, o Asaas faz um
+   período de avaliação (até 10 subcontas e R$ 2.000 em cobranças nos primeiros 60 dias).
 
 ### Início e conclusão justos para os dois lados
 
@@ -292,10 +305,8 @@ erDiagram
 | PUT | `/me/agenda` | logado | Define o horário padrão e os dias marcados (cada dia com início, fim e pausa em minutos), até 92 dias à frente |
 | GET | `/prestadores/{id}/horarios-livres` | público | Horários livres ("08:30"...) nos próximos 60 dias. Com `?servico_id=`, só onde aquele serviço cabe inteiro. Sem agenda montada, nenhum horário |
 | GET | `/me/painel` | logado | Painel do profissional: ganhos, a receber, pedidos, nota e visitas |
-| GET | `/me/carteira` | logado | Saldo disponível, a receber, chave Pix (mascarada) e saques |
-| PUT | `/me/carteira/pix` | logado | Cadastra ou troca a chave Pix, confirmando a senha |
-| DELETE | `/me/carteira/pix` | logado | Remove a chave Pix |
-| POST | `/me/saques` | logado | Saca o saldo da carteira para a chave Pix |
+| GET | `/me/ganhos` | logado | A receber, recebido no mês, últimos 6 meses, cada serviço pago e a situação da conta de recebimento |
+| POST | `/me/conta-recebimento` | logado | Abre a conta de recebimento (subconta no Asaas), confirmando a senha |
 | GET | `/timeline` | público | Serviços com fotos de trabalhos mais recentes (filtro `cidade`, paginação `pagina`/`limite`) |
 | GET | `/servicos/{id}` | público | Detalhes de um serviço, com fotos |
 | POST | `/servicos` | logado | Cadastra um serviço (quem cadastra passa a ter vitrine) |

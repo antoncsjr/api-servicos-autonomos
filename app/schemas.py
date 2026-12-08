@@ -18,9 +18,9 @@ from pydantic import (
 from app import cidades, config
 from app.senhas import problema_da_senha
 from app.models import (
-    MotivoDenuncia, PontoForte, StatusPagamento, StatusPedido, StatusSaque, TipoConsentimento, UnidadePreco,
+    MotivoDenuncia, PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
 )
-from app.carteira import normalizar_chave
+from app.documentos import normalizar_cpf, normalizar_cpf_ou_cnpj, so_digitos
 
 
 # ---------- Login ----------
@@ -501,7 +501,7 @@ class PagamentoCriar(BaseModel):
     def cpf_valido(cls, valor: str | None) -> str | None:
         if valor is None or not valor.strip():
             return None
-        return normalizar_chave("cpf", valor)
+        return normalizar_cpf(valor)
 
 
 class CobrancaResposta(BaseModel):
@@ -540,46 +540,76 @@ class OrcamentoResposta(BaseModel):
     aceitar: bool
 
 
-# ---------- Carteira ----------
-class PixDados(BaseModel):
-    """Cadastrar ou trocar a chave Pix do saque. Pede a senha: é para onde vai o dinheiro."""
-    tipo: Literal["cpf", "cnpj", "email", "telefone", "aleatoria"]
-    chave: str = Field(min_length=3, max_length=100)
+# ---------- Conta de recebimento e ganhos do profissional ----------
+TIPOS_EMPRESA = Literal["MEI", "LIMITED", "INDIVIDUAL", "ASSOCIATION"]
+
+
+class ContaRecebimentoCriar(BaseModel):
+    """
+    Dados que o Asaas exige para abrir a conta de recebimento do profissional.
+    Vão DIRETO para o Asaas: a API não guarda CPF, nascimento, renda nem endereço
+    (minimização, LGPD). Nome, e-mail e celular já estão no cadastro.
+    Pede a senha: é a conta para onde vai o dinheiro.
+    """
+    cpf_cnpj: str = Field(description="CPF (pessoa física) ou CNPJ (MEI ou empresa)")
+    data_nascimento: date | None = Field(default=None, description="Obrigatória para CPF")
+    tipo_empresa: TIPOS_EMPRESA | None = Field(default=None, description="Obrigatório para CNPJ")
+    renda_mensal: Decimal = Field(gt=0, max_digits=12, decimal_places=2, description="Renda ou faturamento por mês")
+    cep: str
+    endereco: str = Field(min_length=3, max_length=120, description="Rua, avenida...")
+    numero: str = Field(min_length=1, max_length=10)
+    complemento: str | None = Field(default=None, max_length=60)
+    bairro: str = Field(min_length=2, max_length=60)
     senha: str
 
+    @field_validator("cpf_cnpj")
+    @classmethod
+    def _documento(cls, valor: str) -> str:
+        return normalizar_cpf_ou_cnpj(valor)
+
+    @field_validator("cep")
+    @classmethod
+    def _cep(cls, valor: str) -> str:
+        numeros = so_digitos(valor)
+        if len(numeros) != 8:
+            raise ValueError("CEP inválido. Use os 8 números, ex.: 50000-000.")
+        return numeros
+
     @model_validator(mode="after")
-    def _chave(self):
-        self.chave = normalizar_chave(self.tipo, self.chave)
+    def _pessoa_ou_empresa(self):
+        if len(self.cpf_cnpj) == 11:
+            if self.data_nascimento is None:
+                raise ValueError("Informe a data de nascimento.")
+            hoje = date.today()
+            idade = hoje.year - self.data_nascimento.year - (
+                (hoje.month, hoje.day) < (self.data_nascimento.month, self.data_nascimento.day)
+            )
+            if not 18 <= idade <= 120:
+                raise ValueError("Para receber pelo app é preciso ter 18 anos ou mais.")
+        elif self.tipo_empresa is None:
+            raise ValueError("Informe o tipo da empresa (MEI, individual, limitada ou associação).")
         return self
 
 
-class PixResposta(BaseModel):
-    tipo: str
-    chave_mascarada: str  # ex.: ***.456.789-** (a chave inteira nunca volta da API)
+class ContaRecebimentoResposta(BaseModel):
+    # nao_cadastrada | em_analise (Asaas conferindo documentos) | aprovada | recusada
+    situacao: Literal["nao_cadastrada", "em_analise", "aprovada", "recusada"]
+    # True = sem ela o profissional não consegue aceitar pedidos (com o Asaas ligado)
+    exigida: bool
 
 
-class SaqueCriar(BaseModel):
-    valor: Decimal = Field(gt=0, max_digits=10, decimal_places=2, description="Em reais. Ex.: 150.00")
-
-
-class SaqueResposta(BaseModel):
-    id: int
-    valor: Decimal
-    status: StatusSaque
-    pix_tipo: str
-    chave_mascarada: str
-    motivo_falha: str | None
-    criado_em: datetime
-    pago_em: datetime | None
-
-
-class CarteiraResposta(BaseModel):
-    saldo_disponivel: Decimal  # pode sacar agora
-    a_receber: Decimal  # pago pelo cliente e guardado: entra no saldo quando o serviço for confirmado
-    total_sacado: Decimal
-    saque_minimo: Decimal
-    pix: PixResposta | None
-    saques: list[SaqueResposta]  # os mais recentes primeiro
+class RepasseResposta(BaseModel):
+    """Um serviço pago, do ponto de vista do profissional: quanto foi e onde está o dinheiro."""
+    pedido_id: int
+    servico: str
+    data_servico: datetime
+    valor: Decimal  # o que o cliente pagou
+    valor_taxa: Decimal  # a taxa do Home In Work
+    valor_prestador: Decimal  # o que fica para o profissional
+    # a_receber: guardado até o serviço ser confirmado | enviando: a caminho da conta
+    # recebido: já está na conta de recebimento | falhou / verificar: estamos resolvendo
+    situacao: Literal["a_receber", "enviando", "recebido", "falhou", "verificar"]
+    recebido_em: datetime | None
 
 
 class HorarioPropor(BaseModel):
@@ -1086,9 +1116,9 @@ class ExportacaoDados(BaseModel):
     area_atendimento: AreaAtendimentoDados | None = None
     localizacao: LocalizacaoResposta | None = None
     bloqueios: list["BloqueioResposta"] = []
-    # Carteira: a chave Pix INTEIRA (o dado é da própria pessoa) e os saques
-    chave_pix: dict | None = None
-    saques: list[SaqueResposta] = []
+    # O que a pessoa recebeu pelos serviços prestados (e se tem conta de recebimento)
+    conta_recebimento: "ContaRecebimentoResposta | None" = None
+    repasses: list["RepasseResposta"] = []
     sessoes_ativas: int
 
 
@@ -1127,3 +1157,12 @@ class PainelPrestador(BaseModel):
     total_avaliacoes: int
     avaliacoes_sem_resposta: int
     visitas_perfil_30_dias: int
+
+
+class GanhosResposta(BaseModel):
+    """A aba "Ganhos" do profissional: o que ele tem a receber e o que já recebeu."""
+    a_receber: Decimal  # pago pelo cliente e guardado: vai para a conta quando o serviço for confirmado
+    recebido_no_mes: Decimal  # o que caiu na conta de recebimento neste mês
+    meses: list[ResumoDoMes]  # os últimos 6 meses, do mais antigo para o atual
+    repasses: list[RepasseResposta]  # os mais recentes primeiro
+    conta_recebimento: ContaRecebimentoResposta
