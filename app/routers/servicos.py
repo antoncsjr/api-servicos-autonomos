@@ -5,6 +5,7 @@ Rotas de LEITURA (listar/buscar) são públicas: qualquer um pode ver os serviç
 Rotas de ESCRITA exigem login como prestador, e o prestador é descoberto pelo
 token, nunca por um id enviado na requisição. Assim ninguém age em nome de outro.
 """
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
@@ -52,7 +53,10 @@ def listar_servicos(
     categoria_id: int | None = None,
     cidade: str | None = None,
     uf: str | None = Query(None, min_length=2, max_length=2, description="Sigla do estado. Ex.: PE"),
-    ordenar: Literal["recentes", "melhor_avaliados"] = "recentes",
+    preco_min: Decimal | None = Query(None, ge=0, description="Preço mínimo, em reais"),
+    preco_max: Decimal | None = Query(None, ge=0, description="Preço máximo, em reais"),
+    nota_minima: float | None = Query(None, ge=1, le=5, description="Só prestadores com média a partir desta"),
+    ordenar: Literal["recentes", "melhor_avaliados", "mais_avaliados", "menor_preco", "maior_preco"] = "recentes",
     limite: int = Query(20, ge=1, le=50, description="Quantos serviços por página"),
     pagina: int = Query(1, ge=1, description="Página 1 = os primeiros"),
     db: Session = Depends(get_db),
@@ -90,8 +94,25 @@ def listar_servicos(
         consulta = consulta.where(models.Usuario.cidade.ilike(cidades.para_filtro(cidade, uf)))
     if uf:
         consulta = consulta.where(models.Usuario.uf == uf.upper())
+    if preco_min is not None:
+        consulta = consulta.where(models.Servico.preco >= preco_min)
+    if preco_max is not None:
+        consulta = consulta.where(models.Servico.preco <= preco_max)
+    if nota_minima is not None:
+        # Quem ainda não tem avaliação (média vazia) fica de fora deste filtro
+        consulta = consulta.where(models.Usuario.media_avaliacoes >= nota_minima)
 
-    if ordenar == "melhor_avaliados":
+    if ordenar == "menor_preco":
+        consulta = consulta.order_by(models.Servico.preco.asc(), models.Servico.id.desc())
+    elif ordenar == "maior_preco":
+        consulta = consulta.order_by(models.Servico.preco.desc(), models.Servico.id.desc())
+    elif ordenar == "mais_avaliados":
+        consulta = consulta.order_by(
+            models.Usuario.total_avaliacoes.desc(),
+            models.Usuario.media_avaliacoes.desc().nulls_last(),
+            models.Servico.id.desc(),
+        )
+    elif ordenar == "melhor_avaliados":
         # nulls_last: prestadores ainda sem avaliação vão para o fim da lista
         consulta = consulta.order_by(
             models.Usuario.media_avaliacoes.desc().nulls_last(),

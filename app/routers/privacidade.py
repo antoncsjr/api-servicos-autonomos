@@ -73,6 +73,10 @@ def informacoes_de_privacidade():
                 "só a equipe do Home In Work vê, e a pessoa denunciada nunca fica sabendo quem foi. Denúncias "
                 "são guardadas mesmo após a exclusão de uma conta, para a segurança de outros usuários."
             ),
+            "favoritos": (
+                "Guardar os profissionais que você salvou, para você achar de novo. Só você vê a sua lista, "
+                "e o profissional não é avisado."
+            ),
             "pagamentos": (
                 "Valor, taxa e situação do pagamento de cada pedido (guardados por obrigação fiscal). "
                 "Dados de cartão e Pix ficam só com o intermediador de pagamento: o Home In Work não os recebe."
@@ -169,6 +173,9 @@ def exportar_meus_dados(
             select(models.Denuncia).where(models.Denuncia.autor_id == usuario.id).order_by(models.Denuncia.id)
         ).all(),
         bloqueios=listar_bloqueios(usuario, db),
+        favoritos=[f.prestador for f in db.scalars(
+            select(models.Favorito).where(models.Favorito.usuario_id == usuario.id).order_by(models.Favorito.id)
+        )],
         sessoes_ativas=sessoes_ativas,
     )
 
@@ -261,6 +268,10 @@ def excluir_minha_conta(
     # As DENÚNCIAS ficam (feitas e recebidas): são registro de segurança para
     # proteger outras pessoas (LGPD, art. 7º, IX - legítimo interesse) e aparecem
     # para a equipe já com o nome "Usuário removido".
+    # Favoritos: os que a pessoa salvou e os em que ELA aparecia salva por outros
+    db.execute(delete(models.Favorito).where(
+        or_(models.Favorito.usuario_id == usuario.id, models.Favorito.prestador_id == usuario.id)
+    ))
     db.execute(delete(models.Bloqueio).where(
         or_(models.Bloqueio.quem_bloqueou_id == usuario.id, models.Bloqueio.bloqueado_id == usuario.id)
     ))
