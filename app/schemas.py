@@ -535,6 +535,8 @@ class PedidoResposta(BaseModel):
     justificativa_decisao: str | None = None
     decidido_em: datetime | None = None
     concluido_em: datetime | None = None
+    # Quando ESTA pessoa tirou o pedido da lista (vazio = está na lista normal)
+    arquivado_em: datetime | None = None
     concluido_automaticamente: bool = False
     # Vazio enquanto o cliente não avaliou. O app usa isso para decidir se
     # mostra o botão "Avaliar" ou a avaliação já feita.

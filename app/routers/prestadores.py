@@ -171,7 +171,7 @@ def meus_servicos(
     """Tela "Meus serviços" do prestador: mostra também os desativados, para ele poder reativar."""
     return db.scalars(
         select(models.Servico)
-        .where(models.Servico.prestador_id == prestador.id)
+        .where(models.Servico.prestador_id == prestador.id, models.Servico.excluido_em.is_(None))
         .order_by(models.Servico.criado_em.desc(), models.Servico.id.desc())
     ).all()
 

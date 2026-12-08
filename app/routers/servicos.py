@@ -16,6 +16,7 @@ from app import arquivos, cidades, models, schemas
 from app.database import get_db, sem_acento
 from app.distancia import arredondar, distancia_km
 from app.dependencias import exigir_cadastro_completo, get_usuario_atual
+from app.security import agora_utc
 
 router = APIRouter(tags=["Serviços"])
 
@@ -198,7 +199,8 @@ def buscar_servico_do_prestador(servico_id: int, prestador: models.Usuario, db: 
     Aqui o serviço pode estar desativado: é assim que o dono consegue reativar.
     """
     servico = db.get(models.Servico, servico_id)
-    if not servico:
+    # Excluído = não existe mais para ninguém, nem para o dono (não dá para reativar)
+    if not servico or servico.excluido_em is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Serviço não encontrado")
     if servico.prestador_id != prestador.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Este serviço não é seu")
@@ -230,6 +232,62 @@ def editar_servico(
     db.commit()
     db.refresh(servico)
     return servico
+
+
+# Pedidos que ainda estão "vivos": enquanto existir um destes, o anúncio fica
+STATUS_EM_ABERTO = (
+    models.StatusPedido.PENDENTE,
+    models.StatusPedido.ACEITO,
+    models.StatusPedido.EM_ANDAMENTO,
+    models.StatusPedido.AGUARDANDO_CONFIRMACAO,
+    models.StatusPedido.EM_DISPUTA,
+)
+
+
+@router.delete("/servicos/{servico_id}", status_code=status.HTTP_204_NO_CONTENT)
+def excluir_servico(
+    servico_id: int,
+    prestador: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    Exclui o anúncio. Diferente de PAUSAR, não tem volta.
+
+    - Com pedido em aberto (pendente, aceito, em andamento...): recusa (409).
+      O cliente desse pedido conta com o serviço; primeiro é preciso terminar
+      ou recusar o pedido.
+    - Sem NENHUM pedido: apaga de verdade (com as fotos).
+    - Com pedidos antigos: as fotos são apagadas e o anúncio é marcado como
+      excluído. Ele some de tudo, mas os pedidos antigos continuam mostrando
+      o título (o histórico e as provas dos dois lados não podem quebrar).
+    """
+    servico = buscar_servico_do_prestador(servico_id, prestador, db)
+
+    em_aberto = db.scalar(
+        select(func.count(models.Pedido.id)).where(
+            models.Pedido.servico_id == servico.id, models.Pedido.status.in_(STATUS_EM_ABERTO)
+        )
+    )
+    if em_aberto:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Este anúncio tem pedidos em andamento. Termine ou recuse esses pedidos antes de excluir. "
+            "Enquanto isso, você pode pausar o anúncio.",
+        )
+
+    caminhos = [foto.caminho for foto in servico.fotos]
+    teve_pedidos = db.scalar(select(func.count(models.Pedido.id)).where(models.Pedido.servico_id == servico.id))
+    if teve_pedidos:
+        servico.fotos.clear()  # delete-orphan: apaga as fotos do banco
+        servico.ativo = False
+        servico.excluido_em = agora_utc()
+    else:
+        db.delete(servico)
+    db.commit()
+    # Os arquivos só saem do disco depois que o banco confirmou a exclusão
+    for caminho in caminhos:
+        arquivos.apagar_imagem(caminho)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(
