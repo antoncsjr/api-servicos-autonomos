@@ -268,6 +268,8 @@ class UsuarioResposta(BaseModel):
     total_avaliacoes: int
     # True só para a equipe do Home In Work: o app pode mostrar a área de disputas
     eh_admin: bool = False
+    verificado: bool = False  # selo de perfil verificado (só a equipe marca)
+    verificado_em: datetime | None = None
     # Repare: NÃO existe campo de senha aqui. Ela nunca sai da API.
 
 
@@ -342,6 +344,7 @@ class PrestadorResumo(BaseModel):
     foto_perfil: str | None
     media_avaliacoes: float | None
     total_avaliacoes: int
+    verificado: bool = False  # selo: a equipe conferiu a identidade
 
 
 class ServicoNoPerfil(BaseModel):
@@ -675,6 +678,7 @@ class PerfilPrestador(BaseModel):
     pontos_fortes: list[ContagemPontoForte]  # do mais citado ao menos citado
     atende_em: list[CidadeUF] = []  # cidades EXTRAS onde também atende
     bairros_atendidos: str | None = None
+    verificado: bool = False  # selo: a equipe conferiu a identidade
     servicos: list[ServicoNoPerfil]  # só os ativos
     ultimas_avaliacoes: list[AvaliacaoResposta]  # a lista completa fica em /prestadores/{id}/avaliacoes
 
@@ -783,6 +787,17 @@ class DenunciaParaEquipe(DenunciaFeita):
     observacao_equipe: str | None
     # Quantas denúncias essa pessoa já recebeu no total: ajuda a ver um padrão
     denuncias_contra_essa_pessoa: int = 0
+
+
+class Verificacao(BaseModel):
+    verificado: bool = Field(description="true = dá o selo; false = tira")
+
+
+class VerificacaoResposta(BaseModel):
+    usuario_id: int
+    nome: str
+    verificado: bool
+    verificado_em: datetime | None
 
 
 class AnaliseDenuncia(BaseModel):

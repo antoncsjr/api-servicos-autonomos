@@ -56,6 +56,7 @@ def listar_servicos(
     preco_min: Decimal | None = Query(None, ge=0, description="Preço mínimo, em reais"),
     preco_max: Decimal | None = Query(None, ge=0, description="Preço máximo, em reais"),
     nota_minima: float | None = Query(None, ge=1, le=5, description="Só prestadores com média a partir desta"),
+    verificados: bool = Query(False, description="true = só profissionais com o selo de verificado"),
     ordenar: Literal["recentes", "melhor_avaliados", "mais_avaliados", "menor_preco", "maior_preco"] = "recentes",
     limite: int = Query(20, ge=1, le=50, description="Quantos serviços por página"),
     pagina: int = Query(1, ge=1, description="Página 1 = os primeiros"),
@@ -101,6 +102,9 @@ def listar_servicos(
     if nota_minima is not None:
         # Quem ainda não tem avaliação (média vazia) fica de fora deste filtro
         consulta = consulta.where(models.Usuario.media_avaliacoes >= nota_minima)
+
+    if verificados:
+        consulta = consulta.where(models.Usuario.verificado_em.is_not(None))
 
     if ordenar == "menor_preco":
         consulta = consulta.order_by(models.Servico.preco.asc(), models.Servico.id.desc())
