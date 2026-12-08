@@ -37,6 +37,11 @@ HORAS_PARA_CONFIRMAR = int(os.getenv("HORAS_PARA_CONFIRMAR", "48"))
 # Errou o código de início este número de vezes: um código NOVO é gerado
 # (impede alguém de "chutar" os 10.000 códigos possíveis até acertar)
 TENTATIVAS_CODIGO_INICIO = 5
+# Contestar segura o pagamento do prestador: precisa de um motivo bem explicado
+# e de fotos do problema (provas para a análise)
+MOTIVO_MINIMO = 30
+MOTIVO_MAXIMO = 2000
+MAXIMO_FOTOS_CONTESTACAO = 5
 
 # ---------- Pagamento ----------
 # Taxa do Home In Work, em %, descontada do valor que o PRESTADOR recebe.

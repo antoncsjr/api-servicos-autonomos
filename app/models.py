@@ -257,6 +257,32 @@ class Pedido(Base):
     servico: Mapped[Servico] = relationship()
     avaliacao: Mapped["Avaliacao | None"] = relationship(back_populates="pedido")
     pagamento: Mapped["Pagamento | None"] = relationship(back_populates="pedido")
+    # Provas da contestação (o cliente manda de 1 a 5 fotos do problema)
+    fotos_contestacao: Mapped[list["FotoContestacao"]] = relationship(
+        back_populates="pedido", order_by="FotoContestacao.id",
+    )
+
+
+class FotoContestacao(Base):
+    """
+    Foto que o cliente manda ao contestar: a PROVA do problema (parede mal
+    pintada, vazamento que continua...). É PRIVADA: fica fora da pasta pública
+    e só o cliente e o prestador daquele pedido conseguem ver (com login).
+    """
+    __tablename__ = "fotos_contestacao"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), index=True)
+    # Só o NOME do arquivo na pasta privado/ (nunca um endereço público)
+    arquivo: Mapped[str] = mapped_column(String(100))
+    enviada_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    pedido: Mapped[Pedido] = relationship(back_populates="fotos_contestacao")
+
+    @property
+    def url(self) -> str:
+        """Endereço da rota protegida (exige login) que entrega esta foto."""
+        return f"/pedidos/{self.pedido_id}/contestacao/fotos/{self.id}"
 
 
 class StatusPagamento(str, enum.Enum):
