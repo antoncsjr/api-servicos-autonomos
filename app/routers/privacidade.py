@@ -229,6 +229,8 @@ def excluir_minha_conta(
     usuario.bairros_atendidos = None
     usuario.areas_atendimento = []  # as cidades onde atendia também saem
     usuario.eh_admin = False  # conta excluída não continua na equipe
+    usuario.verificado_em = None  # o selo era da pessoa, não da linha que sobra
+    usuario.verificado_por_id = None
     usuario.anonimizado_em = agora_utc()
 
     # 2. Endereços e observações dos pedidos que a pessoa fez como cliente

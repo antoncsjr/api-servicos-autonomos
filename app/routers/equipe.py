@@ -10,6 +10,7 @@ dinheiro). Se ninguém ceder, o pedido ficaria parado para sempre. Aqui a equipe
                                                 motivo, resposta, fotos e chat
 - GET  /admin/disputas/{id}/fotos/{foto_id}  -> uma foto-prova (privada)
 - POST /admin/disputas/{id}/decidir          -> "liberar" ou "devolver", com justificativa
+- PUT  /admin/usuarios/{id}/verificacao       -> dá ou tira o selo de perfil verificado
 
 Só quem tem eh_admin = True entra (veja get_admin). E ninguém julga a própria
 causa: um administrador que é cliente ou prestador do pedido não pode decidir.
@@ -175,3 +176,43 @@ def decidir_disputa(
     for pessoa, texto in textos.items():
         notificacoes.avisar(db, pessoa, "disputa_decidida", "Disputa resolvida", texto, pedido)
     return resposta_da_equipe(pedido)
+
+
+# ---------- Selo de perfil verificado ----------
+# A equipe confere a identidade do profissional POR FORA do app (ex.: documento
+# com foto numa chamada de vídeo) e marca aqui. O app não recebe documentos:
+# guardar RG/CPF de todo mundo seria um risco grande (LGPD, art. 6º, III).
+@router.put(
+    "/usuarios/{usuario_id}/verificacao", response_model=schemas.VerificacaoResposta,
+    tags=["Equipe: perfil verificado"],
+)
+def marcar_verificacao(
+    usuario_id: int,
+    dados: schemas.Verificacao,
+    admin: models.Usuario = Depends(get_admin),
+    db: Session = Depends(get_db),
+):
+    pessoa = db.get(models.Usuario, usuario_id)
+    if pessoa is None or pessoa.anonimizado_em is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Pessoa não encontrada")
+    # Ninguém dá selo para si mesmo (o mesmo cuidado das disputas e denúncias)
+    if pessoa.id == admin.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Outra pessoa da equipe precisa verificar o seu perfil")
+
+    ja_era = pessoa.verificado
+    if dados.verificado and not ja_era:
+        pessoa.verificado_em = agora_utc()
+        pessoa.verificado_por_id = admin.id
+    elif not dados.verificado:
+        pessoa.verificado_em = None
+        pessoa.verificado_por_id = None
+    db.commit()
+
+    if dados.verificado and not ja_era:
+        notificacoes.avisar(
+            db, pessoa, "perfil_verificado", "Seu perfil foi verificado",
+            "A equipe conferiu seus dados. Agora seu perfil mostra o selo de verificado.",
+        )
+    return schemas.VerificacaoResposta(
+        usuario_id=pessoa.id, nome=pessoa.nome, verificado=pessoa.verificado, verificado_em=pessoa.verificado_em,
+    )
