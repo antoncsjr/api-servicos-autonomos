@@ -287,6 +287,8 @@ def excluir_minha_conta(
     for pedido in db.scalars(select(models.Pedido).where(models.Pedido.cliente_id == usuario.id)):
         pedido.endereco = "[removido]"
         pedido.observacoes = None
+        if pedido.cancelado_por == "cliente":
+            pedido.motivo_cancelamento = None
         # Fotos de contestação mostram o interior da casa: arquivo + registro.
         # (Só chega aqui com o pedido já resolvido: em disputa, a conta não pode ser excluída.)
         for foto in [f for f in pedido.fotos_contestacao if f.lado == "cliente"]:
@@ -295,6 +297,8 @@ def excluir_minha_conta(
 
     # 2b. Nos pedidos em que a pessoa foi PRESTADORA: as fotos da resposta dela
     for pedido in db.scalars(select(models.Pedido).where(models.Pedido.prestador_id == usuario.id)):
+        if pedido.cancelado_por == "prestador":
+            pedido.motivo_cancelamento = None  # texto livre dele
         for foto in [f for f in pedido.fotos_contestacao if f.lado == "prestador"]:
             arquivos.apagar_imagem_privada(foto.arquivo)
             db.delete(foto)

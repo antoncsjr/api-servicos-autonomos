@@ -137,7 +137,20 @@ def avisar_mudanca_de_status(db: Session, pedido: models.Pedido, quem_fez: model
         return
     tipo, titulo, texto = textos
     outra = pedido.prestador if quem_fez.id == pedido.cliente_id else pedido.cliente
-    avisar(db, outra, tipo, titulo, texto.format(quem=primeiro_nome(quem_fez), servico=pedido.servico.titulo), pedido)
+    texto = texto.format(quem=primeiro_nome(quem_fez), servico=pedido.servico.titulo)
+    if pedido.status == models.StatusPedido.CANCELADO and quem_fez.id == pedido.prestador_id             and pedido.contestado_em is None:
+        # O profissional desistiu de um pedido aceito: o cliente precisa saber
+        # logo, para procurar outro (e que o dinheiro volta, se já pagou)
+        titulo = "Pedido cancelado pelo profissional"
+        texto = f"{primeiro_nome(quem_fez)} precisou cancelar \"{pedido.servico.titulo}\"."
+        if pedido.pagamento and pedido.pagamento.status in (
+            models.StatusPagamento.RETIDO, models.StatusPagamento.DEVOLVIDO,  # pago (devolvendo ou devolvido)
+        ):
+            texto += " Seu pagamento será devolvido."
+    if pedido.motivo_cancelamento:
+        # O motivo é texto livre: fica no pedido, não no push (aparece na tela bloqueada)
+        texto += " Toque para ver o motivo."
+    avisar(db, outra, tipo, titulo, texto, pedido)
 
 
 def avisar_conclusao_pelo_prazo(db: Session, pedido: models.Pedido) -> None:
