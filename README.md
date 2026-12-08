@@ -1,4 +1,4 @@
-# 🏠 Home In Work
+﻿# 🏠 Home In Work
 
 API REST do app **Home In Work**, que conecta **clientes** a **prestadores de serviço autônomos** (eletricistas, diaristas,
 pintores...), no estilo de apps como Uber e iFood. O prestador divulga seus serviços com preço e
@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-318%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-329%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -133,6 +133,9 @@ stateDiagram-v2
   pagamento fica retido e a disputa é analisada com as provas: horários de início e fim, motivo, fotos e chat.
   As fotos são **privadas** (pasta `privado/`, fora da pasta pública): só o cliente e o prestador do pedido
   as veem, por uma rota que exige login.
+- **Os dois lados falam:** o prestador pode responder à contestação **uma vez**
+  (`POST /pedidos/{id}/responder-contestacao`) com a sua versão (mínimo 30 caracteres) e até 5 fotos
+  opcionais (ex.: o serviço pronto). O cliente recebe um aviso; depois disso a conversa segue no chat.
 
 ## Modelo de dados
 
@@ -187,6 +190,7 @@ erDiagram
 | PATCH | `/pedidos/{id}/status` | participantes | Aceitar, recusar, cancelar, "terminei" e confirmar a conclusão |
 | POST | `/pedidos/{id}/iniciar` | prestador do pedido | Inicia o serviço com o código que o cliente passa pessoalmente |
 | POST | `/pedidos/{id}/contestar` | cliente do pedido | Contesta o "terminei" com motivo detalhado e 1 a 5 fotos (pagamento fica retido) |
+| POST | `/pedidos/{id}/responder-contestacao` | prestador do pedido | Responde uma vez à contestação com texto e até 5 fotos |
 | GET | `/pedidos/{id}/contestacao/fotos/{foto_id}` | cliente ou prestador do pedido | Uma foto da contestação (privada) |
 | POST | `/pedidos/{id}/pagamento` | cliente do pedido | Cria a cobrança (pedido aceito) e devolve o link de pagamento |
 | GET | `/pagamentos/taxa` | público | Taxa atual do Home In Work |
