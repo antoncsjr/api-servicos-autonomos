@@ -144,6 +144,23 @@ class RefreshToken(Base):
     usuario: Mapped[Usuario] = relationship()
 
 
+class RecuperacaoSenha(Base):
+    """
+    "Esqueci minha senha": um código de 6 dígitos que a pessoa recebe por e-mail.
+    Guardamos só o HASH do código (como nas senhas), ele vale por pouco tempo,
+    aceita poucos chutes e só pode ser usado UMA vez.
+    """
+    __tablename__ = "recuperacoes_senha"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    codigo_hash: Mapped[str] = mapped_column(String(64))
+    expira_em: Mapped[datetime] = mapped_column(DateTime)
+    tentativas: Mapped[int] = mapped_column(default=0, server_default="0")
+    usado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class Categoria(Base):
     __tablename__ = "categorias"
 

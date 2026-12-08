@@ -38,6 +38,26 @@ class TrocaSenha(BaseModel):
     nova_senha: str = Field(min_length=8, description="Mínimo de 8 caracteres")
 
 
+class EsqueciSenha(BaseModel):
+    email: str
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, valor: str) -> str:
+        return normalizar_email(valor)
+
+
+class RedefinirSenha(BaseModel):
+    email: str
+    codigo: str = Field(pattern=r"^\d{6}$", description="Os 6 números que chegaram por e-mail")
+    nova_senha: str = Field(min_length=8, description="Mínimo de 8 caracteres")
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, valor: str) -> str:
+        return normalizar_email(valor)
+
+
 class RefreshTokenEntrada(BaseModel):
     refresh_token: str
 
