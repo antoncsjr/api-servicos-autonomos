@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-626%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-635%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -56,6 +56,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Lembretes de horário**: o cliente e o profissional recebem um aviso na véspera e 1 hora antes do serviço combinado. Se ainda não foi pago, o lembrete diz isso (o cliente lembra de pagar; o profissional sabe que não deve sair). Sem endereço nem valores no texto do push
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
 - **Lembrete de avaliar**: 1 dia depois do serviço concluído, o cliente que ainda não avaliou recebe um aviso, uma vez só (não lembra de serviço com mais de 7 dias nem do que ele tirou da lista)
+- **Recusar e cancelar com motivo**: motivos prontos ou texto livre (até 200 caracteres), que aparecem no pedido da outra pessoa (no push, só "toque para ver o motivo"). O profissional pode desistir de um pedido já aceito (ficou doente, imprevisto), mas o motivo é obrigatório e, se já foi pago, o dinheiro volta ao cliente
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Disputas resolvidas pela equipe**: sem acordo, um administrador vê as provas dos dois lados
   (linha do tempo, motivo, resposta, fotos e chat) e decide liberar ou devolver o pagamento, com justificativa

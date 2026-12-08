@@ -345,6 +345,17 @@ def mudar_status(
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(erro))
     if novo in ROTA_PROPRIA:
         raise HTTPException(status.HTTP_409_CONFLICT, ROTA_PROPRIA[novo])
+    motivo = (dados.motivo or "").strip() or None
+    quem = papel(pedido, usuario)
+    desistindo = novo in (models.StatusPedido.RECUSADO, models.StatusPedido.CANCELADO)
+    # O profissional desistindo de um pedido JÁ ACEITO: o cliente se organizou
+    # para recebê-lo, então ele precisa explicar (aparece no pedido do cliente)
+    if (novo == models.StatusPedido.CANCELADO and quem == PRESTADOR
+            and pedido.status == models.StatusPedido.ACEITO and (not motivo or len(motivo) < 5)):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Conte ao cliente por que você precisa cancelar.",
+        )
     # Um pedido feito ANTES do bloqueio não pode mais ser aceito: o prestador
     # iria até a casa de quem não quer contato (ou vice-versa). Recusar e cancelar continuam.
     if novo == models.StatusPedido.ACEITO and ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
@@ -370,6 +381,9 @@ def mudar_status(
         pedido.prazo_confirmacao = agora + timedelta(hours=config.HORAS_PARA_CONFIRMAR)
     elif novo == models.StatusPedido.CONCLUIDO:
         pedido.concluido_em = agora
+    if desistindo:
+        pedido.cancelado_por = quem.value
+        pedido.motivo_cancelamento = motivo
 
     pedido.status = novo
     db.commit()

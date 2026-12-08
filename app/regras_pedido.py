@@ -51,7 +51,8 @@ def papel_no_pedido(usuario_id: int, cliente_id: int, prestador_id: int) -> Pape
 
 
 # TRANSICOES[status_atual][novo_status] = quem pode fazer essa mudança
-TRANSICOES: dict[StatusPedido, dict[StatusPedido, Papel]] = {
+# (um papel, ou uma tupla quando os DOIS podem)
+TRANSICOES: dict[StatusPedido, dict[StatusPedido, Papel | tuple[Papel, ...]]] = {
     StatusPedido.PENDENTE: {
         StatusPedido.ACEITO: PRESTADOR,
         StatusPedido.RECUSADO: PRESTADOR,
@@ -59,7 +60,9 @@ TRANSICOES: dict[StatusPedido, dict[StatusPedido, Papel]] = {
     },
     StatusPedido.ACEITO: {
         StatusPedido.EM_ANDAMENTO: PRESTADOR,  # só com o código (rota /iniciar)
-        StatusPedido.CANCELADO: CLIENTE,
+        # Os dois podem desistir antes de começar. O profissional precisa dizer
+        # o motivo (ficou doente, imprevisto...): o cliente estava contando com ele
+        StatusPedido.CANCELADO: (CLIENTE, PRESTADOR),
     },
     StatusPedido.EM_ANDAMENTO: {
         StatusPedido.AGUARDANDO_CONFIRMACAO: PRESTADOR,  # "terminei"
@@ -106,5 +109,6 @@ def validar_transicao(atual: StatusPedido, novo: StatusPedido, quem: Papel) -> N
         raise TransicaoInvalida(
             f"Não é possível ir de '{atual.value}' para '{novo.value}'. Opções: {opcoes}"
         )
-    if permitidas[novo] != quem:
-        raise SemPermissao(f"Apenas o {permitidas[novo].value} pode mudar o pedido para '{novo.value}'")
+    quem_pode = permitidas[novo] if isinstance(permitidas[novo], tuple) else (permitidas[novo],)
+    if quem not in quem_pode:
+        raise SemPermissao(f"Apenas o {quem_pode[0].value} pode mudar o pedido para '{novo.value}'")
