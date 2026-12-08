@@ -28,6 +28,7 @@ from app.pagamentos import calcular_valores, esta_pago, sincronizar_pagamentos
 from app.regras_pedido import (
     CLIENTE, PRESTADOR, ROTA_PROPRIA, Papel, SemPermissao, TransicaoInvalida, papel_no_pedido, validar_transicao,
 )
+from app.routers.seguranca import ha_bloqueio
 from app.routers.servicos import buscar_servico_disponivel
 from app.security import agora_utc
 
@@ -115,6 +116,10 @@ def criar_pedido(
     # Com conta única, a pessoa poderia pedir o próprio serviço (e se dar avaliações 5 estrelas!)
     if servico.prestador_id == cliente.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Você não pode contratar o seu próprio serviço")
+    # Bloqueio (de qualquer um dos dois lados): não dá para contratar. A mensagem
+    # não diz QUEM bloqueou, para não expor a decisão da outra pessoa.
+    if ha_bloqueio(db, cliente.id, servico.prestador_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível fazer pedidos para este profissional.")
     # A taxa é calculada AGORA e fica gravada: o prestador vê exatamente
     # quanto vai receber antes de aceitar
     percentual, taxa, valor_prestador = calcular_valores(servico.preco)
@@ -192,6 +197,10 @@ def mudar_status(
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(erro))
     if novo in ROTA_PROPRIA:
         raise HTTPException(status.HTTP_409_CONFLICT, ROTA_PROPRIA[novo])
+    # Um pedido feito ANTES do bloqueio não pode mais ser aceito: o prestador
+    # iria até a casa de quem não quer contato (ou vice-versa). Recusar e cancelar continuam.
+    if novo == models.StatusPedido.ACEITO and ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível aceitar este pedido. Recuse-o pelo app.")
 
     agora = agora_utc()
     if novo == models.StatusPedido.ACEITO:

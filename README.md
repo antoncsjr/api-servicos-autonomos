@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-348%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-368%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -35,6 +35,8 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
 - **Disputas resolvidas pela equipe**: sem acordo, um administrador vê as provas dos dois lados
   (linha do tempo, motivo, resposta, fotos e chat) e decide liberar ou devolver o pagamento, com justificativa
+- **Denunciar e bloquear**: denúncias com motivo e descrição vão só para a equipe (o denunciado nunca sabe
+  quem foi); o bloqueio vale para os dois lados, sem pedido novo nem mensagem entre as duas pessoas
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
 - **Testes automatizados** (unidade, integração e migrations) com pytest
 
@@ -220,6 +222,12 @@ erDiagram
 | POST | `/pedidos/{id}/mensagens` | participantes | Envia mensagem (fechado em pedido recusado ou cancelado) |
 | POST | `/pedidos/{id}/mensagens/lidas` | participantes | Marca como lidas as mensagens da outra pessoa |
 | GET | `/me/mensagens-nao-lidas` | logado | Total de mensagens não lidas e quantas em cada pedido |
+| POST | `/usuarios/{id}/denunciar` | logado | Denuncia alguém à equipe (motivo da lista + descrição; pedido opcional) |
+| GET | `/me/bloqueios` | logado | Quem eu bloqueei |
+| PUT | `/me/bloqueios/{usuario_id}` | logado | Bloqueia: sem pedidos novos, sem aceitar pedido antigo e sem mensagens, nos dois sentidos |
+| DELETE | `/me/bloqueios/{usuario_id}` | logado | Desfaz o meu bloqueio |
+| GET | `/admin/denuncias?abertas=true` | equipe | Denúncias (abertas primeiro), com quantas a pessoa já recebeu |
+| POST | `/admin/denuncias/{id}/analisar` | equipe (que não está envolvida) | Registra o que a equipe fez |
 | GET | `/admin/disputas` | equipe | Fila de disputas, as mais antigas primeiro |
 | GET | `/admin/disputas/{id}` | equipe | Tudo para julgar: pedido, linha do tempo, fotos dos dois lados e chat |
 | GET | `/admin/disputas/{id}/fotos/{foto_id}` | equipe | Uma foto-prova da disputa |
@@ -304,6 +312,7 @@ seed.py             -> popula o banco com dados de teste
 - [x] LGPD (parte 1): perfil público sem contato, registro de consentimento, corrigir, exportar e excluir conta
 - [x] Perfil completo do prestador, foto de perfil e gestão dos próprios serviços e fotos
 - [x] Contestação com provas dos dois lados e decisão da equipe quando não há acordo
+- [x] Denunciar e bloquear usuários
 
 **Conformidade legal (prioridade):**
 
