@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from app import agenda, arquivos, config, models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import exigir_cadastro_completo, get_usuario_atual
-from app.pagamentos import calcular_valores, esta_pago, sincronizar_pagamentos
+from app.pagamentos import calcular_valores, esta_pago, provedor_atual, sincronizar_pagamentos
 from app.regras_pedido import (
     CLIENTE, PRESTADOR, ROTA_PROPRIA, Papel, SemPermissao, TransicaoInvalida, papel_no_pedido, validar_transicao,
 )
@@ -115,6 +115,19 @@ def papel(pedido: models.Pedido, usuario: models.Usuario) -> Papel:
 def exigir_papel(pedido: models.Pedido, usuario: models.Usuario, esperado: Papel) -> None:
     if papel(pedido, usuario) != esperado:
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"Apenas o {esperado.value} deste pedido pode fazer isso")
+
+
+MENSAGEM_SEM_CONTA_RECEBIMENTO = "Para aceitar pedidos, abra sua conta de recebimento na aba Ganhos."
+
+
+def exigir_conta_recebimento(prestador: models.Usuario) -> None:
+    """
+    Com o Asaas ligado, o dinheiro do serviço vai para a conta de recebimento do
+    profissional. Sem ela, ele não aceita nem orça: o cliente pagaria e o
+    repasse não teria para onde ir. (Recusar e cancelar continuam livres.)
+    """
+    if provedor_atual().exige_conta_recebimento and not prestador.asaas_wallet_id:
+        raise HTTPException(status.HTTP_409_CONFLICT, MENSAGEM_SEM_CONTA_RECEBIMENTO)
 
 
 @router.post("", response_model=schemas.PedidoResposta, status_code=status.HTTP_201_CREATED)
@@ -335,6 +348,7 @@ def mudar_status(
                 status.HTTP_409_CONFLICT,
                 "Este serviço é sob orçamento: mande o valor pelo app e espere o cliente aceitar.",
             )
+        exigir_conta_recebimento(pedido.prestador)
 
     agora = agora_utc()
     if novo == models.StatusPedido.ACEITO:
@@ -584,6 +598,7 @@ def enviar_orcamento(
         raise HTTPException(status.HTTP_409_CONFLICT, "Só dá para mandar orçamento enquanto o pedido está pendente")
     if ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível mandar orçamento para este pedido.")
+    exigir_conta_recebimento(prestador)
 
     pedido.orcamento_valor = dados.valor
     pedido.orcamento_descricao = dados.descricao

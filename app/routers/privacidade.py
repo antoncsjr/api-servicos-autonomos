@@ -17,12 +17,12 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import arquivos, carteira, cidades, config, models, schemas
+from app import arquivos, cidades, config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.routers.pedidos import para_resposta
 from app.routers.agenda import agenda_de
-from app.routers.carteira import para_saque_resposta
+from app.routers.ganhos import conta_recebimento_de, para_repasse_resposta, repasses_de
 from app.routers.seguranca import listar_bloqueios
 from app.security import agora_utc, gerar_hash_senha, verificar_senha
 
@@ -90,6 +90,11 @@ def informacoes_de_privacidade():
                 "Dados de cartão e Pix ficam só com o intermediador de pagamento (Asaas): o Home In Work não "
                 "os recebe. Para cobrar, o intermediador exige seu nome e CPF: o CPF vai direto para ele e o "
                 "Home In Work guarda só o número do seu cadastro lá."
+            ),
+            "conta_de_recebimento": (
+                "Para quem presta serviços: o dinheiro vai para uma conta de recebimento em seu nome no "
+                "intermediador (Asaas). Para abrir, ele exige CPF ou CNPJ, nascimento, renda e endereço: esses "
+                "dados vão direto para ele, e o Home In Work guarda só o número da conta e a situação da análise."
             ),
         },
         seus_direitos={
@@ -198,10 +203,8 @@ def exportar_meus_dados(
         favoritos=[f.prestador for f in db.scalars(
             select(models.Favorito).where(models.Favorito.usuario_id == usuario.id).order_by(models.Favorito.id)
         )],
-        chave_pix={"tipo": usuario.pix_tipo, "chave": usuario.pix_chave} if usuario.pix_chave else None,
-        saques=[para_saque_resposta(s) for s in db.scalars(
-            select(models.Saque).where(models.Saque.usuario_id == usuario.id).order_by(models.Saque.id)
-        )],
+        conta_recebimento=conta_recebimento_de(usuario) if usuario.asaas_conta_id else None,
+        repasses=[para_repasse_resposta(p) for p in repasses_de(db, usuario.id, limite=None)],
         sessoes_ativas=sessoes_ativas,
     )
 
@@ -237,11 +240,21 @@ def excluir_minha_conta(
             status.HTTP_409_CONFLICT,
             "Você tem pedidos em aberto. Conclua ou cancele antes de excluir a conta.",
         )
-    # Dinheiro na carteira é da pessoa: excluir a conta agora seria perder esse dinheiro
-    if carteira.saldo_disponivel(db, usuario.id) > 0 or carteira.tem_saque_em_andamento(db, usuario.id):
+    # Dinheiro de serviço que ainda não chegou à conta de recebimento é da pessoa:
+    # excluir agora deixaria o repasse sem dono. (O que já está na conta do Asaas
+    # é dela lá, e não depende da conta aqui.)
+    repasse_pendente = db.scalar(
+        select(models.Pagamento.id).join(models.Pagamento.pedido).where(
+            models.Pedido.prestador_id == usuario.id,
+            or_(models.Pagamento.status == models.StatusPagamento.RETIDO,
+                (models.Pagamento.status == models.StatusPagamento.LIBERADO)
+                & (models.Pagamento.repasse_status != models.StatusRepasse.FEITO)),
+        ).limit(1)
+    )
+    if repasse_pendente:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Você ainda tem dinheiro na carteira. Faça o saque antes de excluir a conta.",
+            "Ainda tem dinheiro de serviço a caminho da sua conta de recebimento. Espere ele chegar.",
         )
 
     # 1. Dados pessoais do cadastro
@@ -262,11 +275,12 @@ def excluir_minha_conta(
     usuario.verificado_por_id = None
     usuario.anonimizado_em = agora_utc()
     usuario.email_confirmado_em = None
-    # A chave Pix sai. Os saques continuam (registro financeiro), mas sem a chave
-    usuario.pix_tipo = None
-    usuario.pix_chave = None
-    usuario.asaas_cliente_id = None  # o cadastro no Asaas fica lá pelo prazo legal dele; aqui sai o vínculo
-    db.execute(update(models.Saque).where(models.Saque.usuario_id == usuario.id).values(pix_chave="[removido]"))
+    # Os cadastros no Asaas (cliente e conta de recebimento) ficam lá pelo prazo
+    # legal dele, e a conta de recebimento continua sendo da pessoa; aqui sai o vínculo
+    usuario.asaas_cliente_id = None
+    usuario.asaas_conta_id = None
+    usuario.asaas_wallet_id = None
+    usuario.recebimento_situacao = None
     db.execute(delete(models.CodigoEmail).where(models.CodigoEmail.usuario_id == usuario.id))
 
     # 2. Endereços e observações dos pedidos que a pessoa fez como cliente
