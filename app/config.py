@@ -55,6 +55,8 @@ MOTIVO_MAXIMO = 2000
 DENUNCIA_MINIMA = 20  # a denúncia precisa dizer o que aconteceu
 JUSTIFICATIVA_MINIMA = 30  # a equipe também precisa explicar a decisão de uma disputa
 MAXIMO_FOTOS_CONTESTACAO = 5
+ORCAMENTO_DESCRICAO_MINIMA = 10  # o orçamento precisa dizer o que inclui
+ORCAMENTO_VALOR_MAXIMO = 100_000  # um limite para erro de digitação (um zero a mais)
 
 # ---------- Pagamento ----------
 # Taxa do Home In Work, em %, descontada do valor que o PRESTADOR recebe.

@@ -405,6 +405,8 @@ class ServicoResumo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     titulo: str
+    # O app usa para saber se o pedido é "sob orçamento" (aí o profissional não aceita direto)
+    unidade_preco: UnidadePreco
 
 
 class PagamentoResumo(BaseModel):
@@ -430,6 +432,26 @@ class TaxaPlataforma(BaseModel):
     descricao: str
 
 
+class OrcamentoEnviar(BaseModel):
+    valor: Decimal = Field(gt=0, le=config.ORCAMENTO_VALOR_MAXIMO, decimal_places=2, description="Em reais. Ex.: 850.00")
+    descricao: str = Field(
+        min_length=config.ORCAMENTO_DESCRICAO_MINIMA, max_length=2000,
+        description="O que está incluído: material, quantos dias, etc.",
+    )
+
+    @field_validator("descricao")
+    @classmethod
+    def _descricao(cls, valor: str) -> str:
+        valor = valor.strip()
+        if len(valor) < config.ORCAMENTO_DESCRICAO_MINIMA:
+            raise ValueError("Explique o que o orçamento inclui (material, prazo...)")
+        return valor
+
+
+class OrcamentoResposta(BaseModel):
+    aceitar: bool
+
+
 class PedidoResposta(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -450,6 +472,12 @@ class PedidoResposta(BaseModel):
     prestador: UsuarioResumo
     criado_em: datetime
     atualizado_em: datetime
+    # Orçamento (vazio enquanto o profissional não mandou)
+    orcamento_valor: Decimal | None = None
+    orcamento_descricao: str | None = None
+    orcamento_enviado_em: datetime | None = None
+    orcamento_aceito: bool | None = None
+    orcamento_respondido_em: datetime | None = None
     # Código de início: só aparece para o CLIENTE (para o prestador, sempre vazio).
     # Se o prestador visse, poderia "iniciar" sem ter ido até a casa.
     codigo_inicio: str | None = None
