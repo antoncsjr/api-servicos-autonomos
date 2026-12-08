@@ -6,8 +6,11 @@ e não precisa instalar nada. Para usar outro banco (ex.: PostgreSQL), basta
 definir a variável de ambiente DATABASE_URL, sem mudar o código.
 """
 import os
+import sqlite3
+import unicodedata
 
-from sqlalchemy import MetaData, create_engine
+from sqlalchemy import MetaData, create_engine, event
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./servicos.db")
@@ -17,6 +20,23 @@ connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite")
 
 # O "engine" é quem de fato conversa com o banco.
 engine = create_engine(DATABASE_URL, connect_args=connect_args)
+
+
+def sem_acento(texto: str | None) -> str | None:
+    """"João" -> "joao", "CORAÇÃO" -> "coracao". Para comparar sem ligar para acento nem maiúscula."""
+    if texto is None:
+        return None
+    return unicodedata.normalize("NFD", texto).encode("ascii", "ignore").decode().lower()
+
+
+# O SQLite não sabe ignorar acentos (nem deixar "Ã" minúsculo). Ensinamos a ele uma
+# função sem_acento(), feita em Python, toda vez que uma conexão abre. Assim a busca
+# acha "João" digitando "joao". (No PostgreSQL, o equivalente é a extensão unaccent.)
+@event.listens_for(Engine, "connect")
+def _ensinar_sem_acento(conexao, _registro):
+    if isinstance(conexao, sqlite3.Connection):
+        conexao.create_function("sem_acento", 1, sem_acento, deterministic=True)
+
 
 # Cada requisição abre uma "sessão" (uma conversa com o banco) e fecha no final.
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
