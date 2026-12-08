@@ -394,6 +394,10 @@ class Avaliacao(Base):
     # unique=True: o banco não aceita duas avaliações para o mesmo pedido
     pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), unique=True)
     pedido: Mapped[Pedido] = relationship(back_populates="avaliacao")
+    # A resposta PÚBLICA do profissional (uma só, como no Google e no iFood).
+    # Dá a ele o direito de explicar o lado dele para os próximos clientes.
+    resposta: Mapped[str | None] = mapped_column(Text)
+    respondida_em: Mapped[datetime | None] = mapped_column(DateTime)
 
     # Uma avaliação pode ter VÁRIOS pontos fortes -> relação 1:N com outra tabela.
     # cascade: se a avaliação for apagada, os pontos fortes dela vão junto.
@@ -457,7 +461,10 @@ class Mensagem(Base):
     __tablename__ = "mensagens"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    texto: Mapped[str] = mapped_column(Text)
+    texto: Mapped[str] = mapped_column(Text)  # pode ser "" quando a mensagem é só a foto
+    # Foto PRIVADA (pasta privado/): mostra a casa de alguém, então só sai por
+    # uma rota que exige login e confere se a pessoa participa do pedido
+    foto: Mapped[str | None] = mapped_column(String(64))
     enviada_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     # Vazio = a outra pessoa ainda não viu. Preenchido quando ela abre a conversa.
     lida_em: Mapped[datetime | None] = mapped_column(DateTime)
@@ -586,6 +593,20 @@ class Folga(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
     data: Mapped[date] = mapped_column(Date)
+
+
+class VisitaPerfil(Base):
+    """
+    Quantas vezes o perfil do profissional foi aberto em cada dia.
+    Só o NÚMERO: não guardamos quem visitou (LGPD: não precisamos saber).
+    """
+    __tablename__ = "visitas_perfil"
+    __table_args__ = (UniqueConstraint("prestador_id", "dia", name="visita_por_dia"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    prestador_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    dia: Mapped[date] = mapped_column(Date)
+    total: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class Favorito(Base):

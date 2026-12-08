@@ -12,11 +12,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.routers.pedidos import buscar_pedido_do_usuario
 from app.routers.prestadores import buscar_prestador_publico, contar_pontos_fortes
+from app.security import agora_utc
 
 router = APIRouter(tags=["Avaliações"])
 
@@ -79,3 +80,33 @@ def avaliacoes_do_prestador(prestador_id: int, db: Session = Depends(get_db)):
         pontos_fortes=contar_pontos_fortes(prestador_id, db),
         avaliacoes=avaliacoes,
     )
+
+
+@router.post("/avaliacoes/{avaliacao_id}/resposta", response_model=schemas.AvaliacaoResposta)
+def responder_avaliacao(
+    avaliacao_id: int,
+    dados: schemas.RespostaAvaliacao,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    O profissional responde PUBLICAMENTE uma avaliação que recebeu. Uma vez só:
+    a resposta fica junto da avaliação, no perfil dele, para todos verem.
+    (Como num comentário do Google: responder com educação conta pontos.)
+    """
+    avaliacao = db.get(models.Avaliacao, avaliacao_id)
+    # Quem não é o profissional avaliado recebe 404: nem fica sabendo se existe
+    if avaliacao is None or avaliacao.pedido.prestador_id != usuario.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Avaliação não encontrada")
+    if avaliacao.resposta is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Você já respondeu esta avaliação")
+    avaliacao.resposta = dados.texto
+    avaliacao.respondida_em = agora_utc()
+    db.commit()
+    db.refresh(avaliacao)
+    notificacoes.avisar(
+        db, avaliacao.pedido.cliente, "avaliacao_respondida", "Sua avaliação foi respondida",
+        f"{notificacoes.primeiro_nome(usuario)} respondeu a sua avaliação de \"{avaliacao.pedido.servico.titulo}\".",
+        avaliacao.pedido,
+    )
+    return avaliacao
