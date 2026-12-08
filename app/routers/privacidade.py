@@ -87,7 +87,9 @@ def informacoes_de_privacidade():
             ),
             "pagamentos": (
                 "Valor, taxa e situação do pagamento de cada pedido (guardados por obrigação fiscal). "
-                "Dados de cartão e Pix ficam só com o intermediador de pagamento: o Home In Work não os recebe."
+                "Dados de cartão e Pix ficam só com o intermediador de pagamento (Asaas): o Home In Work não "
+                "os recebe. Para cobrar, o intermediador exige seu nome e CPF: o CPF vai direto para ele e o "
+                "Home In Work guarda só o número do seu cadastro lá."
             ),
         },
         seus_direitos={
@@ -263,6 +265,7 @@ def excluir_minha_conta(
     # A chave Pix sai. Os saques continuam (registro financeiro), mas sem a chave
     usuario.pix_tipo = None
     usuario.pix_chave = None
+    usuario.asaas_cliente_id = None  # o cadastro no Asaas fica lá pelo prazo legal dele; aqui sai o vínculo
     db.execute(update(models.Saque).where(models.Saque.usuario_id == usuario.id).values(pix_chave="[removido]"))
     db.execute(delete(models.CodigoEmail).where(models.CodigoEmail.usuario_id == usuario.id))
 
