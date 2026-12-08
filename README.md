@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-567%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-589%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -164,12 +164,27 @@ stateDiagram-v2
 ```
 
 - O **valor** é calculado no servidor; o app nunca diz quanto custa nem que "já pagou".
-- Só o intermediador marca como pago, com um aviso (**webhook**) assinado por HMAC-SHA256.
-  Assinatura errada, valor diferente ou cobrança desconhecida: recusado. Aviso repetido: ignorado.
+- Só o intermediador marca como pago, com um aviso (**webhook**) autenticado (simulado: HMAC-SHA256;
+  Asaas: token no cabeçalho `asaas-access-token`). Token errado, valor diferente ou cobrança desconhecida:
+  recusado. Aviso repetido: ignorado. Sem webhook (API no seu PC), `POST /pedidos/{id}/pagamento/verificar`
+  faz a API **perguntar** ao intermediador.
 - O **código de início só aparece depois do pagamento**: o prestador nunca vai até um serviço não pago.
 - Ninguém "aperta liberar": o dinheiro segue o status do pedido, num único lugar (`sincronizar_pagamentos`).
-- Por enquanto o intermediador é **simulado** (página de pagamento de teste). Para usar Mercado Pago ou
-  Asaas, basta escrever outra classe com os mesmos métodos de `ProvedorSimulado`.
+- Dois intermediadores com os mesmos métodos: `ProvedorSimulado` (de mentira, para estudar e para os testes)
+  e `ProvedorAsaas` (Pix, cartão e boleto na página do Asaas; saques por Pix). `PROVEDOR_PAGAMENTO` escolhe.
+- O Asaas exige o **CPF** do cliente para cobrar: o app pede no primeiro pagamento, ele vai direto para o Asaas
+  e a API guarda só o número do cliente lá (`asaas_cliente_id`).
+- Se a conexão cair no meio de um saque, ele fica **em análise** (o saldo não volta): assim ninguém saca duas vezes.
+
+#### Ligar o Asaas (modo de testes)
+
+1. Crie uma conta no **sandbox** do Asaas e gere a chave da API (Integrações).
+2. Copie `.env.exemplo` para `.env` (o `.env` não vai para o Git) e preencha:
+   `PROVEDOR_PAGAMENTO=asaas`, `ASAAS_AMBIENTE=sandbox` e `ASAAS_API_KEY=` com a sua chave.
+3. Reinicie a API. Para "pagar" no sandbox, use o painel do Asaas (confirmar o recebimento da cobrança)
+   ou os cartões de teste do Asaas; ao voltar ao app, ele confere o pagamento sozinho.
+4. Webhook (opcional enquanto a API está só no seu PC): no painel do Asaas, aponte para
+   `https://SEU-ENDERECO/pagamentos/webhook/asaas` e invente um token em `ASAAS_WEBHOOK_TOKEN`.
 
 ### Início e conclusão justos para os dois lados
 
@@ -339,9 +354,12 @@ uvicorn app.main:app --reload --reload-dir app
 
 Em desenvolvimento, os e-mails (ex.: código de "esqueci minha senha") aparecem no **terminal** do uvicorn.
 
+As configurações podem ficar num arquivo **`.env`** na pasta da API (veja `.env.exemplo`); ele fica só no seu
+computador. Uma variável definida no sistema vale mais que a do arquivo.
+
 **Em produção**, defina `AMBIENTE=producao` e as variáveis `SECRET_KEY` (32+ caracteres aleatórios),
-`PAGAMENTO_WEBHOOK_SEGREDO`, `PROVEDOR_PAGAMENTO`, `EMAIL_MODO` e `PROXIES_CONFIAVEIS` (IPs do seu
-proxy, ou `nenhum`). Se alguma ainda estiver com o valor de exemplo, a API **não inicia** e diz o que falta.
+`PROVEDOR_PAGAMENTO` (com Asaas: `ASAAS_API_KEY`, `ASAAS_AMBIENTE=producao` e `ASAAS_WEBHOOK_TOKEN`),
+`EMAIL_MODO` e `PROXIES_CONFIAVEIS` (IPs do seu proxy, ou `nenhum`). Se alguma ainda estiver com o valor de exemplo, a API **não inicia** e diz o que falta.
 Opcional: `URL_PUBLICA_API` (endereço público fixo usado nos links que a API monta).
 
 Abra **http://127.0.0.1:8000/docs** para testar todos os endpoints pelo navegador.

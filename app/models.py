@@ -91,6 +91,9 @@ class Usuario(Base):
     # inteira; trocar exige a senha (é o alvo número 1 de quem invade uma conta).
     pix_tipo: Mapped[str | None] = mapped_column(String(10))  # cpf, cnpj, email, telefone, aleatoria
     pix_chave: Mapped[str | None] = mapped_column(String(100))
+    # O número desta pessoa como CLIENTE no Asaas (ex.: cus_000005...). O Asaas exige
+    # o CPF para cobrar; ele fica guardado LÁ, e aqui só o número (minimização, LGPD).
+    asaas_cliente_id: Mapped[str | None] = mapped_column(String(40))
     areas_atendimento: Mapped[list["AreaAtendimento"]] = relationship(
         order_by="AreaAtendimento.cidade", cascade="all, delete-orphan",
     )
@@ -447,6 +450,8 @@ class Pagamento(Base):
     valor: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     valor_taxa: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     valor_prestador: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # A página de pagamento do intermediador (no Asaas, a "invoiceUrl")
+    url_pagamento: Mapped[str | None] = mapped_column(String(300))
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     pago_em: Mapped[datetime | None] = mapped_column(DateTime)
     liberado_em: Mapped[datetime | None] = mapped_column(DateTime)

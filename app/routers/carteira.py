@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app import carteira, config, models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
-from app.pagamentos import provedor_atual
+from app.pagamentos import ErroProvedor, atualizar_saques_pendentes, provedor_atual
 from app.security import agora_utc, verificar_senha
 
 router = APIRouter(tags=["Carteira"])
@@ -52,6 +52,8 @@ def carteira_de(db: Session, eu: models.Usuario) -> schemas.CarteiraResposta:
 
 @router.get("/me/carteira", response_model=schemas.CarteiraResposta)
 def minha_carteira(eu: models.Usuario = Depends(get_usuario_atual), db: Session = Depends(get_db)):
+    # Saque ainda "enviando"? Pergunta ao intermediador se o Pix já caiu
+    atualizar_saques_pendentes(db, eu.id)
     return carteira_de(db, eu)
 
 
@@ -127,7 +129,23 @@ def sacar(
         )
         db.add(saque)
         db.flush()  # grava antes de chamar o intermediador: o saldo já fica descontado
-        id_externo, ja_caiu = provedor.transferir(saque)
+        try:
+            id_externo, ja_caiu = provedor.transferir(saque)
+        except ErroProvedor as erro:
+            if erro.incerto:
+                # Não sabemos se o Pix saiu: o saque fica "enviando" (o saldo continua
+                # descontado e não dá para sacar de novo) até a equipe conferir no intermediador
+                saque.motivo_falha = "Conferindo com o intermediador"
+                db.commit()
+                raise HTTPException(
+                    status.HTTP_502_BAD_GATEWAY,
+                    "Não tivemos a confirmação do Pix. Seu saque está em análise; não precisa pedir de novo.",
+                )
+            # O Pix não saiu: o saque fica como FALHOU e o valor volta para a carteira
+            saque.status = models.StatusSaque.FALHOU
+            saque.motivo_falha = str(erro)[:200]
+            db.commit()
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"O Pix não pôde ser enviado: {erro}")
         saque.id_externo = id_externo
         if ja_caiu:
             saque.status = models.StatusSaque.PAGO
