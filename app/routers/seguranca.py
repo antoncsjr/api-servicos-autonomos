@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import limite, models, schemas
 from app.database import get_db
 from app.dependencias import get_admin, get_usuario_atual
 from app.security import agora_utc
@@ -63,6 +63,8 @@ def denunciar(
     máximo UMA denúncia em aberto contra a mesma outra pessoa.
     """
     denunciado = buscar_outra_pessoa(usuario_id, eu, db)
+    # Ninguém precisa denunciar 10 pessoas num dia: acima disso é abuso da ferramenta
+    limite.consumir("denuncia", str(eu.id), limite.DENUNCIA_POR_USUARIO)
 
     if dados.pedido_id is not None:
         # O pedido informado precisa ser entre as DUAS pessoas (senão é 404, como sempre)

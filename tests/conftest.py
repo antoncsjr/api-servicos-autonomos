@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import arquivos, models, notificacoes
+from app import arquivos, config, limite, models, notificacoes
 from app.database import Base, get_db
 from app.main import app
 
@@ -38,7 +38,18 @@ def pushes_enviados(monkeypatch):
     """
     enviados = []
     monkeypatch.setattr(notificacoes, "despachar", enviados.extend)
+    # O envio está trocado pela lista acima, então o push pode ficar "ligado" nos
+    # testes mesmo quando a máquina tem PUSH_ATIVO=0 (como no GitHub Actions)
+    monkeypatch.setattr(config, "PUSH_ATIVO", True)
     return enviados
+
+
+@pytest.fixture(autouse=True)
+def baldes_vazios():
+    """Os limites de tentativas (app/limite.py) começam zerados em cada teste."""
+    limite.zerar_tudo()
+    yield
+    limite.zerar_tudo()
 
 
 @pytest.fixture
