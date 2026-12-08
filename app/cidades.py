@@ -72,19 +72,37 @@ def para_filtro(cidade: str, uf: str | None) -> str:
     return (uf and nome_oficial(cidade, uf)) or cidade.strip()
 
 
-def filtro_de_regiao(cidade: str | None, uf: str | None):
+# As 5 grandes regiões do Brasil (IBGE) e os estados de cada uma.
+# A busca do app filtra por região: "Nordeste" = qualquer um destes 9 estados.
+REGIOES = {
+    "norte": ("AC", "AP", "AM", "PA", "RO", "RR", "TO"),
+    "nordeste": ("AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"),
+    "centro_oeste": ("DF", "GO", "MT", "MS"),
+    "sudeste": ("ES", "MG", "RJ", "SP"),
+    "sul": ("PR", "RS", "SC"),
+}
+
+
+def filtro_de_regiao(cidade: str | None, uf: str | None, regiao: str | None = None):
     """
     Condição SQL "este profissional atende nesta região": mora lá OU marcou a
     cidade em "Onde atendo". Usada na busca e na timeline. None = sem filtro.
+
+    regiao (ex.: "nordeste"): mora num estado da região OU atende em alguma
+    cidade de um estado dela.
     """
     from sqlalchemy import and_, exists, or_  # aqui dentro: evita import circular com models
 
     from app import models
 
     cidade = (cidade or "").strip()
-    if not cidade and not uf:
+    if not cidade and not uf and not regiao:
         return None
     mora, atende = [], [models.AreaAtendimento.usuario_id == models.Usuario.id]
+    if regiao:
+        estados = REGIOES[regiao]
+        mora.append(models.Usuario.uf.in_(estados))
+        atende.append(models.AreaAtendimento.uf.in_(estados))
     if cidade:
         alvo = para_filtro(cidade, uf)
         mora.append(models.Usuario.cidade.ilike(alvo))
