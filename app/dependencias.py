@@ -45,6 +45,16 @@ def get_usuario_atual(
     return usuario
 
 
+def get_admin(usuario: models.Usuario = Depends(get_usuario_atual)) -> models.Usuario:
+    """
+    Rotas da EQUIPE (/admin/...). Primeiro exige login (401 sem token) e depois
+    a marca de administrador (403 para qualquer outra pessoa).
+    """
+    if not usuario.eh_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Apenas a equipe do Home In Work pode acessar")
+    return usuario
+
+
 def exigir_cadastro_completo(usuario: models.Usuario, para_que: str) -> None:
     """
     Contas antigas podem estar sem cidade, estado ou telefone. Para contratar

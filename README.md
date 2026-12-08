@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-329%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-348%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -33,8 +33,10 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Pagamento** com taxa de 5% do app, dinheiro retido até a conclusão e aviso assinado do intermediador
 - **Avaliações** após o serviço concluído: nota de 1 a 5, comentário e até 3 **pontos fortes**
   (pontualidade, capricho, educação...), com média e ranking de elogios calculados pelo banco
+- **Disputas resolvidas pela equipe**: sem acordo, um administrador vê as provas dos dois lados
+  (linha do tempo, motivo, resposta, fotos e chat) e decide liberar ou devolver o pagamento, com justificativa
 - **Migrations** com Alembic: a estrutura do banco é versionada junto com o código
-- **259 testes automatizados** (unidade, integração e migrations) com pytest
+- **Testes automatizados** (unidade, integração e migrations) com pytest
 
 ## Privacidade e LGPD
 
@@ -92,6 +94,8 @@ stateDiagram-v2
     aguardando_confirmacao --> em_disputa: cliente contesta com motivo e fotos
     em_disputa --> concluido: cliente retira a contestação
     em_disputa --> cancelado: prestador devolve o pagamento
+    em_disputa --> concluido: equipe decide "liberar"
+    em_disputa --> cancelado: equipe decide "devolver"
     concluido --> [*]
     recusado --> [*]
     cancelado --> [*]
@@ -136,6 +140,21 @@ stateDiagram-v2
 - **Os dois lados falam:** o prestador pode responder à contestação **uma vez**
   (`POST /pedidos/{id}/responder-contestacao`) com a sua versão (mínimo 30 caracteres) e até 5 fotos
   opcionais (ex.: o serviço pronto). O cliente recebe um aviso; depois disso a conversa segue no chat.
+- **Sem acordo, a equipe decide:** um administrador vê tudo numa tela (`GET /admin/disputas/{id}`) e decide
+  **liberar** (pedido concluído, dinheiro ao prestador) ou **devolver** (pedido cancelado, dinheiro ao cliente),
+  sempre com uma justificativa que os dois leem no app. Fica registrado quem decidiu e quando, e ninguém
+  julga a própria causa (um administrador que participa do pedido não pode decidir).
+
+### Equipe (administradores)
+
+Não existe rota para virar administrador: só por um comando rodado no servidor, por quem tem acesso a ele.
+A pessoa precisa ter uma conta normal antes.
+
+```powershell
+python -m app.equipe promover email@exemplo.com
+python -m app.equipe remover email@exemplo.com
+python -m app.equipe listar
+```
 
 ## Modelo de dados
 
@@ -201,6 +220,10 @@ erDiagram
 | POST | `/pedidos/{id}/mensagens` | participantes | Envia mensagem (fechado em pedido recusado ou cancelado) |
 | POST | `/pedidos/{id}/mensagens/lidas` | participantes | Marca como lidas as mensagens da outra pessoa |
 | GET | `/me/mensagens-nao-lidas` | logado | Total de mensagens não lidas e quantas em cada pedido |
+| GET | `/admin/disputas` | equipe | Fila de disputas, as mais antigas primeiro |
+| GET | `/admin/disputas/{id}` | equipe | Tudo para julgar: pedido, linha do tempo, fotos dos dois lados e chat |
+| GET | `/admin/disputas/{id}/fotos/{foto_id}` | equipe | Uma foto-prova da disputa |
+| POST | `/admin/disputas/{id}/decidir` | equipe (que não participa do pedido) | Decide `liberar` ou `devolver`, com justificativa |
 
 
 ## Como rodar
@@ -280,6 +303,7 @@ seed.py             -> popula o banco com dados de teste
 - [x] Refresh token (manter o usuário logado no app por semanas)
 - [x] LGPD (parte 1): perfil público sem contato, registro de consentimento, corrigir, exportar e excluir conta
 - [x] Perfil completo do prestador, foto de perfil e gestão dos próprios serviços e fotos
+- [x] Contestação com provas dos dois lados e decisão da equipe quando não há acordo
 
 **Conformidade legal (prioridade):**
 
