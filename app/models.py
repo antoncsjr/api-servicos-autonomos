@@ -675,6 +675,39 @@ class Denuncia(Base):
     denunciado: Mapped[Usuario] = relationship(foreign_keys=[denunciado_id])
 
 
+class AssuntoChamado(str, enum.Enum):
+    """Do que se trata a mensagem para a equipe (lista fechada: dá para priorizar)."""
+    CONTA = "conta"            # não consigo entrar, acho que invadiram minha conta
+    PAGAMENTO = "pagamento"
+    PEDIDO = "pedido"
+    SUGESTAO = "sugestao"
+    OUTRO = "outro"
+
+
+class Chamado(Base):
+    """
+    "Fale com a gente": uma mensagem para a equipe, e a resposta dela.
+
+    Quem está logado manda pelo app e recebe a resposta lá (com aviso). Quem
+    NÃO consegue entrar (ex.: a conta foi invadida e a senha trocada) manda sem
+    login, informando um e-mail: a resposta vai por e-mail.
+    """
+    __tablename__ = "chamados"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    email_contato: Mapped[str | None] = mapped_column(String(254))  # só sem login
+    assunto: Mapped[AssuntoChamado] = mapped_column(Enum(AssuntoChamado))
+    mensagem: Mapped[str] = mapped_column(Text)
+    pedido_id: Mapped[int | None] = mapped_column(ForeignKey("pedidos.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    resposta: Mapped[str | None] = mapped_column(Text)
+    respondido_em: Mapped[datetime | None] = mapped_column(DateTime)
+    respondido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+
+    usuario: Mapped["Usuario | None"] = relationship(foreign_keys=[usuario_id])
+
+
 class AreaAtendimento(Base):
     """
     Uma cidade EXTRA onde o profissional atende, além da cidade onde mora.
