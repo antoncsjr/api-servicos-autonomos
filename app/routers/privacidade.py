@@ -178,6 +178,13 @@ def exportar_meus_dados(
         pedidos=[para_resposta(p, usuario) for p in pedidos],
         avaliacoes_feitas=avaliacoes_feitas,
         avaliacoes_recebidas=avaliacoes_recebidas,
+        notas_recebidas_como_cliente=[
+            schemas.NotaComoCliente(pedido_id=p.id, nota=p.nota_cliente, avaliado_em=p.cliente_avaliado_em)
+            for p in db.scalars(
+                select(models.Pedido).where(models.Pedido.cliente_id == usuario.id, models.Pedido.nota_cliente.is_not(None))
+                .order_by(models.Pedido.id)
+            )
+        ],
         mensagens_enviadas=db.scalars(
             select(models.Mensagem).where(models.Mensagem.autor_id == usuario.id).order_by(models.Mensagem.id)
         ).all(),
@@ -294,6 +301,8 @@ def excluir_minha_conta(
         pedido.observacoes = None
         if pedido.cancelado_por == "cliente":
             pedido.motivo_cancelamento = None
+        pedido.nota_cliente = None  # a reputação dela como cliente sai junto
+        pedido.cliente_avaliado_em = None
         # Fotos de contestação mostram o interior da casa: arquivo + registro.
         # (Só chega aqui com o pedido já resolvido: em disputa, a conta não pode ser excluída.)
         for foto in [f for f in pedido.fotos_contestacao if f.lado == "cliente"]:
