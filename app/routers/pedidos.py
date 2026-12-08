@@ -201,6 +201,15 @@ def mudar_status(
     # iria até a casa de quem não quer contato (ou vice-versa). Recusar e cancelar continuam.
     if novo == models.StatusPedido.ACEITO and ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível aceitar este pedido. Recuse-o pelo app.")
+    if novo == models.StatusPedido.ACEITO:
+        # Com orçamento, quem "aceita" é o CLIENTE (aceitando o valor proposto)
+        if pedido.orcamento_enviado_em and pedido.orcamento_aceito is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Você mandou um orçamento: espere o cliente responder.")
+        if pedido.servico.unidade_preco == models.UnidadePreco.SOB_ORCAMENTO:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Este serviço é sob orçamento: mande o valor pelo app e espere o cliente aceitar.",
+            )
 
     agora = agora_utc()
     if novo == models.StatusPedido.ACEITO:
@@ -429,3 +438,89 @@ if __name__ == "__main__":
     with SessionLocal() as sessao:
         concluir_prazos_vencidos(sessao)
     print("Prazos vencidos concluídos.")
+
+
+# ---------- Orçamento ----------
+@router.post("/{pedido_id}/orcamento", response_model=schemas.PedidoResposta)
+def enviar_orcamento(
+    pedido_id: int,
+    dados: schemas.OrcamentoEnviar,
+    prestador: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    O profissional propõe um valor para ESTE pedido (o cliente descreveu o que
+    precisa nas observações e no chat). Mandar de novo SUBSTITUI o anterior:
+    serve para ajustar o preço depois de uma recusa ou de uma conversa.
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, prestador, db)
+    exigir_papel(pedido, prestador, PRESTADOR)
+    if pedido.status != models.StatusPedido.PENDENTE:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Só dá para mandar orçamento enquanto o pedido está pendente")
+    if ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível mandar orçamento para este pedido.")
+
+    pedido.orcamento_valor = dados.valor
+    pedido.orcamento_descricao = dados.descricao
+    pedido.orcamento_enviado_em = agora_utc()
+    pedido.orcamento_aceito = None  # um orçamento novo espera resposta de novo
+    pedido.orcamento_respondido_em = None
+    db.commit()
+    db.refresh(pedido)
+    # Sem o valor no aviso: o push passa pelos servidores da Apple/Google
+    notificacoes.avisar(
+        db, pedido.cliente, "orcamento_recebido", "Orçamento recebido",
+        f"{notificacoes.primeiro_nome(prestador)} mandou o orçamento de \"{pedido.servico.titulo}\". Veja no app.",
+        pedido,
+    )
+    return para_resposta(pedido, prestador)
+
+
+@router.post("/{pedido_id}/orcamento/responder", response_model=schemas.PedidoResposta)
+def responder_orcamento(
+    pedido_id: int,
+    dados: schemas.OrcamentoResposta,
+    cliente: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    Aceitar: o preço do pedido passa a ser o do orçamento (com a taxa recalculada)
+    e o pedido fica ACEITO, pronto para o pagamento.
+    Recusar: o pedido continua pendente; o profissional pode mandar outro valor
+    ou recusar o pedido.
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, cliente, db)
+    exigir_papel(pedido, cliente, CLIENTE)
+    if pedido.status != models.StatusPedido.PENDENTE or pedido.orcamento_enviado_em is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Não há orçamento esperando resposta neste pedido")
+    if pedido.orcamento_aceito is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Você já respondeu este orçamento")
+
+    pedido.orcamento_aceito = dados.aceitar
+    pedido.orcamento_respondido_em = agora_utc()
+    if dados.aceitar:
+        if ha_bloqueio(db, pedido.cliente_id, pedido.prestador_id):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Não é possível aceitar este orçamento.")
+        # Mantém o percentual que valia quando o pedido foi feito (o prestador já viu)
+        percentual, taxa, valor_prestador = calcular_valores(pedido.orcamento_valor, pedido.taxa_percentual)
+        pedido.preco_no_pedido = pedido.orcamento_valor
+        pedido.valor_taxa = taxa
+        pedido.valor_prestador = valor_prestador
+        pedido.status = models.StatusPedido.ACEITO
+        pedido.codigo_inicio = gerar_codigo()
+        tipo, titulo, texto = (
+            "orcamento_aceito", "Orçamento aceito!",
+            "{quem} aceitou o orçamento de \"{servico}\". Assim que pagar, o pedido está confirmado.",
+        )
+    else:
+        tipo, titulo, texto = (
+            "orcamento_recusado", "Orçamento recusado",
+            "{quem} não aceitou o orçamento de \"{servico}\". Converse pelo chat ou mande outro valor.",
+        )
+    db.commit()
+    db.refresh(pedido)
+    notificacoes.avisar(
+        db, pedido.prestador, tipo, titulo,
+        texto.format(quem=notificacoes.primeiro_nome(cliente), servico=pedido.servico.titulo), pedido,
+    )
+    return para_resposta(pedido, cliente)
