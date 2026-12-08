@@ -418,6 +418,8 @@ class Pedido(Base):
     fotos_contestacao: Mapped[list["FotoContestacao"]] = relationship(
         back_populates="pedido", order_by="FotoContestacao.id",
     )
+    # Fotos do que precisa ser feito, mandadas pelo cliente (até 3)
+    fotos: Mapped[list["FotoPedido"]] = relationship(back_populates="pedido", order_by="FotoPedido.id")
 
 
 class FotoContestacao(Base):
@@ -444,6 +446,28 @@ class FotoContestacao(Base):
     def url(self) -> str:
         """Endereço da rota protegida (exige login) que entrega esta foto."""
         return f"/pedidos/{self.pedido_id}/contestacao/fotos/{self.id}"
+
+
+class FotoPedido(Base):
+    """
+    Foto do que precisa ser feito (o vazamento, a parede, o chuveiro), mandada
+    pelo cliente junto do pedido. Ajuda o profissional a entender o trabalho e
+    a mandar um orçamento certo. PRIVADA como as da contestação: mostra o
+    interior da casa, então só os dois do pedido veem (com login).
+    """
+    __tablename__ = "fotos_pedido"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), index=True)
+    arquivo: Mapped[str] = mapped_column(String(100))  # nome na pasta privado/
+    enviada_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    pedido: Mapped[Pedido] = relationship(back_populates="fotos")
+
+    @property
+    def url(self) -> str:
+        """Rota protegida (exige login) que entrega esta foto."""
+        return f"/pedidos/{self.pedido_id}/fotos/{self.id}"
 
 
 class StatusPagamento(str, enum.Enum):
