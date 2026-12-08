@@ -699,6 +699,8 @@ class PedidoResposta(BaseModel):
     respondido_em: datetime | None = None
     # As fotos-prova dos DOIS lados (veja "lado"). "url" é uma rota que EXIGE login
     fotos_contestacao: list["FotoContestacaoResposta"] = []
+    # Fotos do que precisa ser feito (o cliente manda junto do pedido)
+    fotos: list["FotoPedidoResposta"] = []
     # Decisão da equipe, quando os dois não se acertaram: "liberar" ou "devolver".
     # Quem decidiu NÃO aparece (protege a pessoa da equipe), mas o porquê sim.
     decisao_disputa: str | None = None
@@ -962,6 +964,14 @@ class FotoContestacaoResposta(BaseModel):
     id: int
     url: str
     lado: str  # "cliente" (o problema) ou "prestador" (a resposta)
+    enviada_em: datetime
+
+
+class FotoPedidoResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    url: str
     enviada_em: datetime
 
 
