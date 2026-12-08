@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-523%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-527%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -40,7 +40,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
   atende, e aparece na busca de todas elas
 - **Orçamento**: serviços "sob orçamento" (ou qualquer pedido) recebem um valor com descrição do que está
   incluído; o cliente aceita ou recusa antes de pagar
-- **Agenda**: o profissional define dias, faixas de horário e folgas; o cliente só escolhe horários livres
+- **Agenda em calendário**: o profissional marca no calendário os dias em que atende e o horário (um só, com almoço opcional); o cliente escolhe o dia num calendário com só os horários livres
   (sem choque com outros pedidos) nos próximos 14 dias
 - **Painel do profissional**: ganhos dos últimos 6 meses, valor a receber, pedidos esperando, nota,
   avaliações sem resposta e visitas ao perfil (só a contagem por dia, sem guardar quem visitou)
@@ -211,7 +211,7 @@ erDiagram
     USUARIO ||--o{ FAVORITO : salva
     USUARIO ||--o{ AREA_ATENDIMENTO : "atende em"
     USUARIO ||--o{ HORARIO_ATENDIMENTO : agenda
-    USUARIO ||--o{ FOLGA : agenda
+    USUARIO ||--o{ DIA_ATENDIMENTO : agenda
     USUARIO ||--o{ VISITA_PERFIL : "recebe (contagem por dia)"
     PEDIDO ||--o{ MENSAGEM : "conversa (texto ou foto)"
 ```
@@ -256,8 +256,8 @@ erDiagram
 | GET | `/me/localizacao` | logado | Minha localização aproximada (busca por distância) |
 | PUT | `/me/localizacao` | logado | Ativa ou atualiza: guardada arredondada a ~1 km |
 | DELETE | `/me/localizacao` | logado | Desativa e apaga a localização |
-| GET | `/me/agenda` | logado | Meus dias, horários e folgas |
-| PUT | `/me/agenda` | logado | Define a agenda (faixas sem sobreposição) e as folgas |
+| GET | `/me/agenda` | logado | Meus dias marcados (de hoje em diante) e o meu horário |
+| PUT | `/me/agenda` | logado | Define o horário (faixas sem sobreposição) e os dias marcados, até 92 dias à frente |
 | GET | `/prestadores/{id}/horarios-livres` | público | Horários livres nos próximos 14 dias |
 | GET | `/me/painel` | logado | Painel do profissional: ganhos, a receber, pedidos, nota e visitas |
 | GET | `/timeline` | público | Serviços com fotos de trabalhos mais recentes (filtro `cidade`, paginação `pagina`/`limite`) |

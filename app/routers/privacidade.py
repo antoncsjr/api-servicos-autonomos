@@ -307,7 +307,7 @@ def excluir_minha_conta(
     # para a equipe já com o nome "Usuário removido".
     # Agenda: horários e folgas não servem mais
     db.execute(delete(models.HorarioAtendimento).where(models.HorarioAtendimento.usuario_id == usuario.id))
-    db.execute(delete(models.Folga).where(models.Folga.usuario_id == usuario.id))
+    db.execute(delete(models.DiaAtendimento).where(models.DiaAtendimento.usuario_id == usuario.id))
     # Favoritos: os que a pessoa salvou e os em que ELA aparecia salva por outros
     db.execute(delete(models.Favorito).where(
         or_(models.Favorito.usuario_id == usuario.id, models.Favorito.prestador_id == usuario.id)
