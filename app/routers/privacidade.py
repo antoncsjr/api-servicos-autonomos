@@ -17,11 +17,12 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import arquivos, cidades, config, models, schemas
+from app import arquivos, carteira, cidades, config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.routers.pedidos import para_resposta
 from app.routers.agenda import agenda_de
+from app.routers.carteira import para_saque_resposta
 from app.routers.seguranca import listar_bloqueios
 from app.security import agora_utc, gerar_hash_senha, verificar_senha
 
@@ -195,6 +196,10 @@ def exportar_meus_dados(
         favoritos=[f.prestador for f in db.scalars(
             select(models.Favorito).where(models.Favorito.usuario_id == usuario.id).order_by(models.Favorito.id)
         )],
+        chave_pix={"tipo": usuario.pix_tipo, "chave": usuario.pix_chave} if usuario.pix_chave else None,
+        saques=[para_saque_resposta(s) for s in db.scalars(
+            select(models.Saque).where(models.Saque.usuario_id == usuario.id).order_by(models.Saque.id)
+        )],
         sessoes_ativas=sessoes_ativas,
     )
 
@@ -230,6 +235,12 @@ def excluir_minha_conta(
             status.HTTP_409_CONFLICT,
             "Você tem pedidos em aberto. Conclua ou cancele antes de excluir a conta.",
         )
+    # Dinheiro na carteira é da pessoa: excluir a conta agora seria perder esse dinheiro
+    if carteira.saldo_disponivel(db, usuario.id) > 0 or carteira.tem_saque_em_andamento(db, usuario.id):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Você ainda tem dinheiro na carteira. Faça o saque antes de excluir a conta.",
+        )
 
     # 1. Dados pessoais do cadastro
     usuario.nome = "Usuário removido"
@@ -249,6 +260,10 @@ def excluir_minha_conta(
     usuario.verificado_por_id = None
     usuario.anonimizado_em = agora_utc()
     usuario.email_confirmado_em = None
+    # A chave Pix sai. Os saques continuam (registro financeiro), mas sem a chave
+    usuario.pix_tipo = None
+    usuario.pix_chave = None
+    db.execute(update(models.Saque).where(models.Saque.usuario_id == usuario.id).values(pix_chave="[removido]"))
     db.execute(delete(models.CodigoEmail).where(models.CodigoEmail.usuario_id == usuario.id))
 
     # 2. Endereços e observações dos pedidos que a pessoa fez como cliente

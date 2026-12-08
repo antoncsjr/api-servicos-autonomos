@@ -45,6 +45,15 @@ def pushes_enviados(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def sem_taxa_de_lancamento(monkeypatch):
+    """
+    Os testes de dinheiro foram escritos com a taxa normal (5%). A promoção de
+    lançamento (taxa zero) tem os testes dela, que ligam a data de propósito.
+    """
+    monkeypatch.setattr(config, "TAXA_LANCAMENTO_ATE", None)
+
+
+@pytest.fixture(autouse=True)
 def baldes_vazios():
     """Os limites de tentativas (app/limite.py) começam zerados em cada teste."""
     limite.zerar_tudo()

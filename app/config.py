@@ -11,6 +11,7 @@ DOIS TOKENS (padrão usado por apps como iFood e Uber):
   fica guardado no celular e pode ser cancelado no servidor (logout).
 """
 import os
+from datetime import date
 from decimal import Decimal
 
 # "desenvolvimento" (seu PC) ou "producao" (servidor aberto ao público).
@@ -69,9 +70,19 @@ ORCAMENTO_VALOR_MAXIMO = 100_000  # um limite para erro de digitação (um zero 
 # Taxa do Home In Work, em %, descontada do valor que o PRESTADOR recebe.
 # Ex.: serviço de R$ 100,00 -> cliente paga 100,00, prestador recebe 95,00.
 TAXA_PLATAFORMA_PERCENTUAL = Decimal(os.getenv("TAXA_PLATAFORMA_PERCENTUAL", "5"))
+# LANÇAMENTO: taxa ZERO até esta data (inclusive), para atrair os primeiros
+# prestadores. Depois dela, vale a taxa acima. Os pedidos guardam a taxa do dia
+# em que foram feitos, então mudar isto não mexe em pedido antigo.
+# TAXA_LANCAMENTO_ATE=""  (vazio) desliga a promoção.
+_lancamento = os.getenv("TAXA_LANCAMENTO_ATE", "2027-03-31").strip()
+TAXA_LANCAMENTO_ATE: date | None = date.fromisoformat(_lancamento) if _lancamento else None
 # Qual intermediador de pagamento usar. "simulado" = de mentira, para estudar e testar
 # sem conta em lugar nenhum. Depois: "mercadopago" ou "asaas".
 PROVEDOR_PAGAMENTO = os.getenv("PROVEDOR_PAGAMENTO", "simulado")
+# ---------- Carteira (saque por Pix) ----------
+# O menor saque: cada transferência tem custo no intermediador, e saques de
+# centavos não compensam. Quem tem menos que isso pode sacar tudo de uma vez.
+SAQUE_MINIMO = Decimal(os.getenv("SAQUE_MINIMO", "10.00"))
 # Segredo combinado com o intermediador para ASSINAR os avisos de pagamento (webhook).
 # Quem não sabe o segredo não consegue fabricar um aviso de "pago". Em produção vem
 # da variável de ambiente, nunca do código.
