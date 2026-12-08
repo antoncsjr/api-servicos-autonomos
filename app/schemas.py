@@ -364,6 +364,8 @@ class ServicoNoPerfil(BaseModel):
 class ServicoResposta(ServicoNoPerfil):
     # Herança: tem todos os campos do ServicoNoPerfil + o resumo do prestador
     prestador: PrestadorResumo
+    # Só na busca "perto de mim": a quantos km (aproximados) o profissional está
+    distancia_km: float | None = None
 
 
 class ItemTimeline(BaseModel):
@@ -654,6 +656,18 @@ class AreaAtendimentoDados(BaseModel):
         return valor or None
 
 
+class LocalizacaoDados(BaseModel):
+    """Onde a pessoa está, vindo do GPS do celular. A API arredonda para ~1 km antes de guardar."""
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
+class LocalizacaoResposta(BaseModel):
+    latitude: float | None  # None = a busca por distância está desligada para esta pessoa
+    longitude: float | None
+    atualizada_em: datetime | None
+
+
 class PerfilPrestador(BaseModel):
     """
     TUDO o que a tela de perfil do app precisa, numa chamada só.
@@ -880,6 +894,7 @@ class ExportacaoDados(BaseModel):
     favoritos: list[PrestadorResumo] = []
     agenda: "AgendaDados | None" = None
     area_atendimento: AreaAtendimentoDados | None = None
+    localizacao: LocalizacaoResposta | None = None
     bloqueios: list["BloqueioResposta"] = []
     sessoes_ativas: int
 

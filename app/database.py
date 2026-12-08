@@ -13,6 +13,8 @@ from sqlalchemy import MetaData, create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
+from app.distancia import distancia_km
+
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./servicos.db")
 
 # check_same_thread=False é uma exigência só do SQLite quando usado com FastAPI
@@ -36,6 +38,9 @@ def sem_acento(texto: str | None) -> str | None:
 def _ensinar_sem_acento(conexao, _registro):
     if isinstance(conexao, sqlite3.Connection):
         conexao.create_function("sem_acento", 1, sem_acento, deterministic=True)
+        # E a distância em km entre dois pontos, para a busca "perto de mim"
+        # (no PostgreSQL, o equivalente é a extensão earthdistance ou o PostGIS)
+        conexao.create_function("distancia_km", 4, distancia_km, deterministic=True)
 
 
 # Cada requisição abre uma "sessão" (uma conversa com o banco) e fecha no final.

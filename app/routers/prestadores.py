@@ -5,6 +5,7 @@ Perfil do prestador: a "vitrine" dele no app.
 - PUT    /me/foto-perfil    -> qualquer usuário (cliente ou prestador) envia ou troca a foto
 - DELETE /me/foto-perfil    -> remove a foto
 - GET    /me/servicos       -> o prestador vê TODOS os serviços dele, inclusive os desativados
+- GET/PUT/DELETE /me/localizacao -> liga/desliga a busca "perto de mim" para o perfil
 """
 from datetime import datetime
 
@@ -16,6 +17,8 @@ from sqlalchemy.orm import Session
 from app import arquivos, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
+from app.distancia import arredondar
+from app.security import agora_utc
 
 router = APIRouter(tags=["Perfil do prestador"])
 
@@ -214,3 +217,48 @@ def definir_area_de_atendimento(
     db.commit()
     db.refresh(usuario)
     return area_de(usuario)
+
+
+# ---------- Localização (busca "perto de mim") ----------
+def localizacao_de(usuario: models.Usuario) -> schemas.LocalizacaoResposta:
+    return schemas.LocalizacaoResposta(
+        latitude=usuario.latitude, longitude=usuario.longitude, atualizada_em=usuario.localizacao_em,
+    )
+
+
+@router.get("/me/localizacao", response_model=schemas.LocalizacaoResposta, tags=["Minha conta"])
+def minha_localizacao(usuario: models.Usuario = Depends(get_usuario_atual)):
+    return localizacao_de(usuario)
+
+
+@router.put("/me/localizacao", response_model=schemas.LocalizacaoResposta, tags=["Minha conta"])
+def definir_minha_localizacao(
+    dados: schemas.LocalizacaoDados,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    O profissional ATIVA a busca por distância: o app manda a posição do GPS
+    (só quando a pessoa toca no botão, nunca sozinho, nem em segundo plano).
+
+    Guardamos ARREDONDADA a ~1 km (app/distancia.py): mesmo que alguém descubra
+    o valor, ele aponta para uma área do bairro, não para a casa.
+    """
+    usuario.latitude = arredondar(dados.latitude)
+    usuario.longitude = arredondar(dados.longitude)
+    usuario.localizacao_em = agora_utc()
+    db.commit()
+    return localizacao_de(usuario)
+
+
+@router.delete("/me/localizacao", status_code=status.HTTP_204_NO_CONTENT, tags=["Minha conta"])
+def apagar_minha_localizacao(
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """Desliga: a localização é APAGADA (não fica guardada "escondida") e o perfil sai da busca por distância."""
+    usuario.latitude = None
+    usuario.longitude = None
+    usuario.localizacao_em = None
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -50,6 +50,12 @@ def informacoes_de_privacidade():
                 "Mostrar trabalhos e profissionais da sua região. Quem oferece serviços é encontrado por eles; "
                 "quem contrata mostra ao profissional de onde vem o pedido. O endereço completo só é pedido em cada pedido."
             ),
+            "localizacao_aproximada": (
+                "Opcional. Se você ativar \"aparecer na busca por distância\", guardamos onde você está "
+                "ARREDONDADO a cerca de 1 km (nunca o endereço) para clientes perto acharem você; eles veem só "
+                "\"a 3 km\". Ao buscar \"perto de mim\", sua posição é usada só naquela busca e não é guardada. "
+                "Você desliga quando quiser e ela é apagada."
+            ),
             "endereco_do_pedido": "Indicar ao prestador onde o serviço será feito. Visível só para ele.",
             "fotos_de_trabalhos": "Portfólio público do prestador.",
             "foto_de_perfil": "Opcional. Mostrar o rosto do prestador no perfil público, para gerar confiança.",
@@ -179,6 +185,9 @@ def exportar_meus_dados(
             bairros_atendidos=usuario.bairros_atendidos,
         ),
         agenda=agenda_de(db, usuario.id),
+        localizacao=schemas.LocalizacaoResposta(
+            latitude=usuario.latitude, longitude=usuario.longitude, atualizada_em=usuario.localizacao_em,
+        ),
         favoritos=[f.prestador for f in db.scalars(
             select(models.Favorito).where(models.Favorito.usuario_id == usuario.id).order_by(models.Favorito.id)
         )],
@@ -227,6 +236,9 @@ def excluir_minha_conta(
     usuario.uf = None
     usuario.bio = None
     usuario.bairros_atendidos = None
+    usuario.latitude = None  # a localização aproximada também sai
+    usuario.longitude = None
+    usuario.localizacao_em = None
     usuario.areas_atendimento = []  # as cidades onde atendia também saem
     usuario.eh_admin = False  # conta excluída não continua na equipe
     usuario.verificado_em = None  # o selo era da pessoa, não da linha que sobra
