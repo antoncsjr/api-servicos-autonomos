@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-537%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-550%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -41,6 +41,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Orçamento**: serviços "sob orçamento" (ou qualquer pedido) recebem um valor com descrição do que está
   incluído; o cliente aceita ou recusa antes de pagar
 - **Agenda em calendário**: o profissional toca num dia do calendário e escolhe o horário daquele dia, com minutos (ex.: 8h30 às 16h45) e pausa opcional; o atalho "Seg. a sex." marca os dias úteis do mês; o cliente escolhe o dia num calendário com só os horários livres (de 30 em 30 minutos)
+- **Duração e horário combinado**: cada anúncio diz quanto tempo o trabalho leva (1h, meio período, dia inteiro ou "a combinar"); a agenda só oferece os começos em que o trabalho cabe inteiro e cada pedido ocupa a agenda pelo tempo dele. O horário do cliente é uma sugestão: o profissional pode propor outro dia/hora/duração e o cliente aceita ou recusa; se o trabalho passar do previsto, o profissional estende o tempo
   (sem choque com outros pedidos) nos próximos 14 dias
 - **Painel do profissional**: ganhos dos últimos 6 meses, valor a receber, pedidos esperando, nota,
   avaliações sem resposta e visitas ao perfil (só a contagem por dia, sem guardar quem visitou)
@@ -258,7 +259,7 @@ erDiagram
 | DELETE | `/me/localizacao` | logado | Desativa e apaga a localização |
 | GET | `/me/agenda` | logado | Meus dias marcados (de hoje em diante), cada um com o seu horário, e o horário padrão |
 | PUT | `/me/agenda` | logado | Define o horário padrão e os dias marcados (cada dia com início, fim e pausa em minutos), até 92 dias à frente |
-| GET | `/prestadores/{id}/horarios-livres` | público | Horários livres ("08:30"...) nos próximos 60 dias |
+| GET | `/prestadores/{id}/horarios-livres` | público | Horários livres ("08:30"...) nos próximos 60 dias. Com `?servico_id=`, só onde aquele serviço cabe inteiro |
 | GET | `/me/painel` | logado | Painel do profissional: ganhos, a receber, pedidos, nota e visitas |
 | GET | `/timeline` | público | Serviços com fotos de trabalhos mais recentes (filtro `cidade`, paginação `pagina`/`limite`) |
 | GET | `/servicos/{id}` | público | Detalhes de um serviço, com fotos |
@@ -280,6 +281,9 @@ erDiagram
 | GET | `/pedidos/{id}/contestacao/fotos/{foto_id}` | cliente ou prestador do pedido | Uma foto da contestação (privada) |
 | POST | `/pedidos/{id}/orcamento` | prestador do pedido | Manda o orçamento (valor e o que está incluído) num pedido pendente |
 | POST | `/pedidos/{id}/orcamento/responder` | cliente do pedido | Aceita (o pedido é aceito com o novo valor) ou recusa o orçamento |
+| POST | `/pedidos/{id}/horario` | prestador do pedido | Propõe outro dia/hora e a duração (pedido pendente ou aceito) |
+| POST | `/pedidos/{id}/horario/responder` | cliente do pedido | Aceita (o pedido passa a valer nesse horário) ou recusa a proposta |
+| POST | `/pedidos/{id}/estender` | prestador do pedido | O trabalho vai levar mais tempo: ocupa mais da agenda e avisa o cliente |
 | POST | `/pedidos/{id}/pagamento` | cliente do pedido | Cria a cobrança (pedido aceito) e devolve o link de pagamento |
 | GET | `/pagamentos/taxa` | público | Taxa atual do Home In Work |
 | POST | `/pagamentos/webhook/{provedor}` | intermediador | Aviso assinado de pagamento aprovado |
