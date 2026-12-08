@@ -18,6 +18,13 @@ ALGORITMO_JWT = "HS256"
 MINUTOS_EXPIRACAO_TOKEN = int(os.getenv("MINUTOS_EXPIRACAO_TOKEN", "30"))
 DIAS_EXPIRACAO_REFRESH = int(os.getenv("DIAS_EXPIRACAO_REFRESH", "30"))
 
+# ---------- Esqueci minha senha ----------
+MINUTOS_VALIDADE_CODIGO_SENHA = 15
+TENTATIVAS_CODIGO_SENHA = 5  # errou 5 vezes: o código morre e é preciso pedir outro
+# Como o e-mail sai: "terminal" = só aparece no terminal da API (para estudar, sem
+# conta em serviço de e-mail). Antes de lançar: um serviço como Resend ou Amazon SES.
+EMAIL_MODO = os.getenv("EMAIL_MODO", "terminal")
+
 # ---------- LGPD ----------
 # Versão atual dos Termos de Uso e da Política de Privacidade.
 # Mudou o texto dos documentos? Mude a versão: o aceite de cada pessoa fica
