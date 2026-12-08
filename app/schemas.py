@@ -531,6 +531,38 @@ class AvaliacoesDoPrestador(BaseModel):
 
 
 # ---------- Perfil do prestador ----------
+class CidadeUF(BaseModel):
+    """Uma cidade da lista oficial do IBGE, sempre com o estado."""
+    model_config = ConfigDict(from_attributes=True)
+    cidade: str
+    uf: str = Field(min_length=2, max_length=2)
+
+    @field_validator("uf")
+    @classmethod
+    def _uf(cls, valor: str) -> str:
+        return valor.upper()
+
+    @model_validator(mode="after")
+    def _cidade_existe(self):
+        self.cidade = cidades.validar(self.cidade, self.uf)
+        return self
+
+
+MAXIMO_CIDADES_ATENDIDAS = 30
+
+
+class AreaAtendimentoDados(BaseModel):
+    """Onde o profissional atende: cidades extras + bairros/regiões em texto livre."""
+    cidades: list[CidadeUF] = Field(default=[], max_length=MAXIMO_CIDADES_ATENDIDAS)
+    bairros_atendidos: str | None = Field(None, max_length=200)
+
+    @field_validator("bairros_atendidos")
+    @classmethod
+    def _bairros(cls, valor: str | None) -> str | None:
+        valor = " ".join((valor or "").split())
+        return valor or None
+
+
 class PerfilPrestador(BaseModel):
     """
     TUDO o que a tela de perfil do app precisa, numa chamada só.
@@ -553,6 +585,8 @@ class PerfilPrestador(BaseModel):
     total_avaliacoes: int
     servicos_concluidos: int
     pontos_fortes: list[ContagemPontoForte]  # do mais citado ao menos citado
+    atende_em: list[CidadeUF] = []  # cidades EXTRAS onde também atende
+    bairros_atendidos: str | None = None
     servicos: list[ServicoNoPerfil]  # só os ativos
     ultimas_avaliacoes: list[AvaliacaoResposta]  # a lista completa fica em /prestadores/{id}/avaliacoes
 
@@ -730,6 +764,7 @@ class ExportacaoDados(BaseModel):
     # entram: revelariam quem denunciou e o colocariam em risco (segurança de terceiros).
     denuncias_feitas: list["DenunciaFeita"] = []
     favoritos: list[PrestadorResumo] = []
+    area_atendimento: AreaAtendimentoDados | None = None
     bloqueios: list["BloqueioResposta"] = []
     sessoes_ativas: int
 

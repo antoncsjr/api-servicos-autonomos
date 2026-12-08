@@ -64,6 +64,12 @@ class Usuario(Base):
     # administrador pela API: só por um comando rodado no servidor
     # (python -m app.equipe promover <email>). Assim ninguém se "autopromove".
     eh_admin: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Onde o profissional atende, em texto livre e curto. Ex.: "Zona Norte e Centro".
+    # As CIDADES ficam na tabela areas_atendimento (padronizadas, para a busca achar).
+    bairros_atendidos: Mapped[str | None] = mapped_column(String(200))
+    areas_atendimento: Mapped[list["AreaAtendimento"]] = relationship(
+        order_by="AreaAtendimento.cidade", cascade="all, delete-orphan",
+    )
 
     # Lista de serviços desse usuário (só faz sentido para prestadores)
     servicos: Mapped[list["Servico"]] = relationship(
@@ -526,6 +532,21 @@ class Denuncia(Base):
 
     autor: Mapped[Usuario] = relationship(foreign_keys=[autor_id])
     denunciado: Mapped[Usuario] = relationship(foreign_keys=[denunciado_id])
+
+
+class AreaAtendimento(Base):
+    """
+    Uma cidade EXTRA onde o profissional atende, além da cidade onde mora.
+    Ex.: mora em Olinda, mas também atende em Recife e Paulista. Assim ele
+    aparece na busca de quem está nessas cidades.
+    """
+    __tablename__ = "areas_atendimento"
+    __table_args__ = (UniqueConstraint("usuario_id", "cidade", "uf", name="area_atendimento_unica"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    cidade: Mapped[str] = mapped_column(String(100))
+    uf: Mapped[str] = mapped_column(String(2))
 
 
 class Favorito(Base):
