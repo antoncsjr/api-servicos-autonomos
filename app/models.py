@@ -31,6 +31,10 @@ class UnidadePreco(str, enum.Enum):
     POR_DIA = "por_dia"
     POR_SERVICO = "por_servico"
     POR_M2 = "por_m2"
+    # O preço depende do que o cliente precisa (ex.: pintar um apartamento).
+    # O valor do anúncio é só uma REFERÊNCIA ("a partir de"); o preço de verdade
+    # vem do orçamento que o profissional manda e o cliente aceita.
+    SOB_ORCAMENTO = "sob_orcamento"
 
 
 class Usuario(Base):
@@ -249,6 +253,16 @@ class Pedido(Base):
     taxa_percentual: Mapped[Decimal] = mapped_column(Numeric(5, 2), server_default="0")
     valor_taxa: Mapped[Decimal] = mapped_column(Numeric(10, 2), server_default="0")
     valor_prestador: Mapped[Decimal] = mapped_column(Numeric(10, 2), server_default="0")
+
+    # ----- Orçamento (enquanto o pedido está pendente) -----
+    # O profissional propõe um valor e explica o que inclui. O cliente aceita
+    # (o pedido vira "aceito" com ESTE preço) ou recusa (dá para mandar outro).
+    orcamento_valor: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    orcamento_descricao: Mapped[str | None] = mapped_column(Text)
+    orcamento_enviado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # None = o cliente ainda não respondeu | True = aceitou | False = recusou
+    orcamento_aceito: Mapped[bool | None] = mapped_column()
+    orcamento_respondido_em: Mapped[datetime | None] = mapped_column(DateTime)
 
     # ----- Início com código (prova de que o prestador esteve no local) -----
     # 4 números que SÓ o cliente vê. O prestador pede ao chegar e digita no app dele.
