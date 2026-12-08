@@ -13,7 +13,11 @@ DOIS TOKENS (padrão usado por apps como iFood e Uber):
 import os
 from decimal import Decimal
 
-SECRET_KEY = os.getenv("SECRET_KEY", "chave-de-desenvolvimento-troque-em-producao")
+# "desenvolvimento" (seu PC) ou "producao" (servidor aberto ao público).
+# Em produção, a API se RECUSA a ligar com as chaves de exemplo (veja abaixo).
+AMBIENTE = os.getenv("AMBIENTE", "desenvolvimento")
+
+SECRET_KEY = os.getenv("SECRET_KEY", "chave-de-desenvolvimento-troque-em-producao")  # = SECRET_KEY_EXEMPLO
 ALGORITMO_JWT = "HS256"
 MINUTOS_EXPIRACAO_TOKEN = int(os.getenv("MINUTOS_EXPIRACAO_TOKEN", "30"))
 DIAS_EXPIRACAO_REFRESH = int(os.getenv("DIAS_EXPIRACAO_REFRESH", "30"))
@@ -75,3 +79,29 @@ EXPO_ACCESS_TOKEN = os.getenv("EXPO_ACCESS_TOKEN", "")
 
 # Contato do Encarregado de Dados (art. 41). Troque pelo e-mail real antes de lançar.
 CONTATO_ENCARREGADO = os.getenv("CONTATO_ENCARREGADO", "privacidade@homeinwork.com.br")
+
+
+# ---------- Trava de produção ----------
+SECRET_KEY_EXEMPLO = "chave-de-desenvolvimento-troque-em-producao"
+SEGREDO_WEBHOOK_EXEMPLO = "segredo-de-desenvolvimento-troque"
+
+
+def problemas_de_producao() -> list[str]:
+    """
+    O que impede a API de rodar em produção com segurança. Lista vazia = tudo certo.
+    Esquecer de configurar a SECRET_KEY no servidor seria gravíssimo: qualquer um
+    que leu este código (que é público no GitHub) conseguiria fabricar tokens e
+    entrar em QUALQUER conta.
+    """
+    if AMBIENTE != "producao":
+        return []
+    problemas = []
+    if SECRET_KEY == SECRET_KEY_EXEMPLO or len(SECRET_KEY) < 32:
+        problemas.append("SECRET_KEY não configurada (ou curta demais: use 32+ caracteres aleatórios)")
+    if PAGAMENTO_WEBHOOK_SEGREDO == SEGREDO_WEBHOOK_EXEMPLO:
+        problemas.append("PAGAMENTO_WEBHOOK_SEGREDO não configurado")
+    if PROVEDOR_PAGAMENTO == "simulado":
+        problemas.append("PROVEDOR_PAGAMENTO ainda é o simulado (pagamento de mentira)")
+    if EMAIL_MODO == "terminal":
+        problemas.append("EMAIL_MODO ainda é \"terminal\" (os e-mails não sairiam de verdade)")
+    return problemas
