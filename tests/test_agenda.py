@@ -1,14 +1,15 @@
 """
 Agenda em CALENDÁRIO: o profissional marca os dias em que atende e cada dia
 tem o seu horário (em minutos desde a meia-noite). O cliente só pede nos
-horários livres desses dias, de 30 em 30 minutos.
+horários livres desses dias, de 30 em 30 minutos, e só onde o trabalho CABE
+inteiro (o serviço de teste leva 1 hora, o padrão de um anúncio novo).
 """
 from datetime import date, datetime, timedelta
 
 from app import agenda, models
 from tests.conftest import SENHA_PADRAO
 
-# Das 8h às 10h (fácil de prever: 8:00, 8:30, 9:00, 9:30)
+# Das 8h às 10h (fácil de prever: um trabalho de 1h pode começar 8:00, 8:30 ou 9:00)
 MANHA = {"inicio": 8 * 60, "fim": 10 * 60}
 HOJE = datetime.now().date()
 AMANHA = HOJE + timedelta(days=1)
@@ -34,8 +35,17 @@ def as_(data: date, hora: int, minuto: int = 0) -> datetime:
     return datetime.combine(data, datetime.min.time()).replace(hour=hora, minute=minuto)
 
 
-def livres(client, servico):
-    return client.get(f"/prestadores/{servico['prestador']['id']}/horarios-livres").json()
+def livres(client, servico, com_servico=False):
+    url = f"/prestadores/{servico['prestador']['id']}/horarios-livres"
+    if com_servico:
+        url += f"?servico_id={servico['id']}"
+    return client.get(url).json()
+
+
+def mudar_duracao(client, servico, headers, minutos):
+    resposta = client.patch(f"/servicos/{servico['id']}", headers=headers, json={"duracao_minutos": minutos})
+    assert resposta.status_code == 200, resposta.text
+    return resposta.json()
 
 
 def test_salvar_e_ler(client, prestador_logado):
@@ -91,8 +101,8 @@ def test_cada_dia_com_o_seu_horario(client, servico, prestador_logado):
     dados = livres(client, servico)
     assert dados["tem_agenda"] is True
     assert dados["dias"] == [
-        {"data": str(AMANHA), "horarios": ["08:00", "08:30", "09:00", "09:30"]},
-        {"data": str(depois), "horarios": ["14:15", "14:45", "15:15"]},
+        {"data": str(AMANHA), "horarios": ["08:00", "08:30", "09:00"]},
+        {"data": str(depois), "horarios": ["14:15"]},  # 1h cabe só começando 14:15 (até 15:30)
     ]
 
 
@@ -100,7 +110,8 @@ def test_pausa_fica_de_fora(client, servico, prestador_logado):
     _, headers = prestador_logado
     com_almoco = {"inicio": 11 * 60, "fim": 14 * 60, "pausa_inicio": 12 * 60, "pausa_fim": 13 * 60}
     salvar(client, headers, padrao=com_almoco, dias=[dia(AMANHA, com_almoco)])
-    assert livres(client, servico)["dias"][0]["horarios"] == ["11:00", "11:30", "13:00", "13:30"]
+    # 11:30 termina 13:30 (para 1h no almoço); 13:30 já não cabe (iria até 14:30)
+    assert livres(client, servico)["dias"][0]["horarios"] == ["11:00", "11:30", "13:00"]
 
 
 def test_hoje_nao_aparece_para_o_cliente(client, servico, prestador_logado):
@@ -117,14 +128,15 @@ def test_dia_nao_marcado_recusa_pedido(client, servico, prestador_logado, client
     assert pedir(client, servico["id"], headers_cliente, as_(AMANHA, 9)).status_code == 409
 
 
-def test_pedido_segura_uma_hora(client, servico, prestador_logado, cliente_logado, criar_usuario, login):
+def test_pedido_segura_o_tempo_dele(client, servico, prestador_logado, cliente_logado, criar_usuario, login):
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
-    salvar(client, headers_prestador)
+    dia_longo = {"inicio": 8 * 60, "fim": 11 * 60}
+    salvar(client, headers_prestador, padrao=dia_longo, dias=[dia(AMANHA, dia_longo)])
     assert pedir(client, servico["id"], headers_cliente, as_(AMANHA, 8, 30)).status_code == 201
 
-    # 8:00, 8:30 e 9:00 estão a menos de 1 hora do pedido das 8h30
-    assert livres(client, servico)["dias"][0]["horarios"] == ["09:30"]
+    # O pedido das 8h30 ocupa até 9h30: 8:00, 8:30 e 9:00 batem nele
+    assert livres(client, servico)["dias"][0]["horarios"] == ["09:30", "10:00"]
     # Outra pessoa não consegue um horário encostado
     criar_usuario("cliente", email="bia@teste.com")
     assert pedir(client, servico["id"], login("bia@teste.com"), as_(AMANHA, 9)).status_code == 409
@@ -133,7 +145,7 @@ def test_pedido_segura_uma_hora(client, servico, prestador_logado, cliente_logad
 def test_dia_lotado_some_da_lista(client, servico, prestador_logado, cliente_logado):
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
-    curtinho = {"inicio": 9 * 60, "fim": 9 * 60 + 30}
+    curtinho = {"inicio": 9 * 60, "fim": 10 * 60}
     salvar(client, headers_prestador, padrao=curtinho, dias=[dia(AMANHA, curtinho)])
     pedir(client, servico["id"], headers_cliente, as_(AMANHA, 9))
     assert livres(client, servico)["dias"] == []
@@ -180,7 +192,9 @@ def test_regra_pura_horario_disponivel(db, prestador_logado):
     db.add(models.DiaAtendimento(usuario_id=joao["id"], data=AMANHA, inicio_min=480, fim_min=600))
     db.commit()
     assert agenda.horario_disponivel(db, joao["id"], as_(AMANHA, 8))
-    assert agenda.horario_disponivel(db, joao["id"], as_(AMANHA, 9, 30))
+    assert agenda.horario_disponivel(db, joao["id"], as_(AMANHA, 9))
+    assert not agenda.horario_disponivel(db, joao["id"], as_(AMANHA, 9, 30))  # 1h não cabe até 10h
+    assert agenda.horario_disponivel(db, joao["id"], as_(AMANHA, 9, 30), duracao=30)
     assert not agenda.horario_disponivel(db, joao["id"], as_(AMANHA, 10))
     assert not agenda.horario_disponivel(db, joao["id"], as_(AMANHA + timedelta(days=1), 8))
 
@@ -197,3 +211,63 @@ def test_exportacao_e_exclusao(client, prestador_logado, db):
     assert exportado["padrao"]["inicio"] == 480 and len(exportado["dias"]) == 10
     client.post("/me/excluir-conta", json={"senha": SENHA_PADRAO}, headers=headers)
     assert db.query(models.HorarioAtendimento).count() == 0 and db.query(models.DiaAtendimento).count() == 0
+
+
+# ---------- Duração do serviço ----------
+def test_servico_novo_leva_uma_hora_e_pode_mudar(client, servico, prestador_logado):
+    _, headers = prestador_logado
+    assert servico["duracao_minutos"] == 60
+    assert mudar_duracao(client, servico, headers, 240)["duracao_minutos"] == 240
+    assert mudar_duracao(client, servico, headers, None)["duracao_minutos"] is None  # a combinar
+    for errada in (0, 45, 750):
+        resposta = client.patch(f"/servicos/{servico['id']}", headers=headers, json={"duracao_minutos": errada})
+        assert resposta.status_code == 422
+
+
+def test_servico_longo_so_comeca_onde_cabe(client, servico, prestador_logado, cliente_logado):
+    _, headers_prestador = prestador_logado
+    _, headers_cliente = cliente_logado
+    expediente = {"inicio": 8 * 60, "fim": 18 * 60, "pausa_inicio": 12 * 60, "pausa_fim": 13 * 60}
+    salvar(client, headers_prestador, padrao=expediente, dias=[dia(AMANHA, expediente)])
+    servico = mudar_duracao(client, servico, headers_prestador, 480)  # dia inteiro
+
+    # 8h de trabalho + 1h de almoço: só cabe começando 8:00, 8:30 ou 9:00
+    assert livres(client, servico, com_servico=True)["dias"][0]["horarios"] == ["08:00", "08:30", "09:00"]
+    assert pedir(client, servico["id"], headers_cliente, as_(AMANHA, 14)).status_code == 409
+    pedido = pedir(client, servico["id"], headers_cliente, as_(AMANHA, 8))
+    assert pedido.status_code == 201 and pedido.json()["duracao_minutos"] == 480
+    # O pedido ocupa das 8h às 17h (com o almoço): para 1h, só sobra 17:00
+    servico_curto = mudar_duracao(client, servico, headers_prestador, 60)
+    assert livres(client, servico_curto, com_servico=True)["dias"][0]["horarios"] == ["17:00"]
+
+
+def test_servico_de_meio_periodo_atravessa_o_almoco(db, prestador_logado):
+    joao, _ = prestador_logado
+    db.add(models.HorarioAtendimento(usuario_id=joao["id"], inicio_min=480, fim_min=1080))
+    db.add(models.DiaAtendimento(
+        usuario_id=joao["id"], data=AMANHA, inicio_min=480, fim_min=1080, pausa_inicio_min=720, pausa_fim_min=780,
+    ))
+    db.commit()
+    # 4h começando 10h: 10-12 + almoço + 13-15. Cabe (até 18h)
+    assert agenda.horario_disponivel(db, joao["id"], as_(AMANHA, 10), duracao=240)
+    # Começando 14:30 terminaria 18:30: não cabe
+    assert not agenda.horario_disponivel(db, joao["id"], as_(AMANHA, 14, 30), duracao=240)
+
+
+def test_horarios_livres_de_servico_de_outro(client, servico, prestador_logado, criar_usuario, login, categoria):
+    criar_usuario("prestador", email="carlos@teste.com")
+    outro = client.post("/servicos", headers=login("carlos@teste.com"), json={
+        "titulo": "Pintura", "preco": "300.00", "unidade_preco": "por_servico", "categoria_id": categoria["id"],
+    }).json()
+    url = f"/prestadores/{servico['prestador']['id']}/horarios-livres?servico_id={outro['id']}"
+    assert client.get(url).status_code == 404
+
+
+def test_a_combinar_segura_uma_hora(client, servico, prestador_logado, cliente_logado):
+    _, headers_prestador = prestador_logado
+    _, headers_cliente = cliente_logado
+    salvar(client, headers_prestador)
+    servico = mudar_duracao(client, servico, headers_prestador, None)
+    pedido = pedir(client, servico["id"], headers_cliente, as_(AMANHA, 8)).json()
+    assert pedido["duracao_minutos"] is None
+    assert livres(client, servico, com_servico=True)["dias"][0]["horarios"] == ["09:00"]

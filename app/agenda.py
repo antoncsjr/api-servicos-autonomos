@@ -7,9 +7,13 @@ Regras (Python puro, como em regras_pedido.py, fácil de testar):
   e CADA DIA tem o seu horário (ex.: segunda das 8h às 17h30, sábado das 8h às 12h).
 - Os horários são guardados em MINUTOS desde a meia-noite (8h30 = 510).
 - O cliente escolhe o começo do serviço de 30 em 30 minutos, a partir do
-  começo do dia, até antes do fim, pulando a pausa (almoço).
-- Um pedido ativo (pendente, aceito ou em andamento) segura 1 hora: os
-  começos a menos de 1 hora dele ficam ocupados.
+  começo do dia, pulando a pausa (almoço).
+- Cada serviço tem uma DURAÇÃO (1h, meio período, dia inteiro...). Só aparecem
+  os começos em que o trabalho CABE INTEIRO no dia. Se o trabalho atravessa a
+  pausa, ele termina mais tarde (o profissional para para o almoço).
+- Um pedido ativo (pendente, aceito ou em andamento) segura a agenda pelo
+  tempo dele: nenhum outro trabalho pode se sobrepor.
+- Serviço "a combinar" (sem duração) segura 1 hora até os dois combinarem.
 - Quem não montou a agenda continua como antes: o cliente escolhe qualquer horário.
 """
 from datetime import date, datetime, timedelta
@@ -30,7 +34,10 @@ DIAS_A_FRENTE = 60  # o cliente vê o calendário dos próximos ~2 meses
 # fica desatualizada, e o cliente marcaria algo que o profissional já esqueceu
 DIAS_MAXIMOS_NA_AGENDA = 92
 INTERVALO_MINUTOS = 30  # de quanto em quanto tempo o cliente pode marcar o começo
-DURACAO_RESERVA_MINUTOS = 60  # quanto tempo um pedido "segura" da agenda
+# Quanto tempo segura um pedido "a combinar" (sem duração definida)
+DURACAO_PADRAO_MINUTOS = 60
+# Durações aceitas: de 30 em 30 minutos, de meia hora até 12 horas
+DURACAO_MINIMA, DURACAO_MAXIMA = 30, 720
 
 
 def texto_hora(minutos: int) -> str:
@@ -57,16 +64,35 @@ def dias_marcados(db: Session, prestador_id: int, de: date, ate: date) -> list[m
     ))
 
 
-def ocupados(db: Session, prestador_id: int, de: datetime, ate: datetime) -> list[datetime]:
-    """Os começos dos pedidos ativos deste profissional no período."""
-    return list(db.scalars(
-        select(models.Pedido.data_desejada).where(
-            models.Pedido.prestador_id == prestador_id,
-            models.Pedido.status.in_(STATUS_QUE_OCUPAM),
-            models.Pedido.data_desejada >= de,
-            models.Pedido.data_desejada < ate,
-        )
-    ))
+def duracao_de(minutos: int | None) -> int:
+    """A duração que vale para a agenda ("a combinar" = 1 hora)."""
+    return minutos or DURACAO_PADRAO_MINUTOS
+
+
+def fim_do_trabalho(comeco: int, duracao: int, dia: models.DiaAtendimento | None) -> int:
+    """
+    Em que minuto o trabalho termina. Se ele atravessa a pausa do dia, termina
+    mais tarde: ex. começa 10h, leva 4h, almoço 12h-13h -> termina 15h.
+    """
+    fim = comeco + duracao
+    if dia is not None and dia.pausa_inicio_min is not None and comeco < dia.pausa_inicio_min < fim:
+        fim += dia.pausa_fim_min - dia.pausa_inicio_min
+    return fim
+
+
+def ocupados(
+    db: Session, prestador_id: int, de: datetime, ate: datetime, ignorar_pedido_id: int | None = None,
+) -> list[tuple[datetime, int]]:
+    """Os pedidos ativos deste profissional no período: (começo, duração em minutos)."""
+    consulta = select(models.Pedido.data_desejada, models.Pedido.duracao_minutos).where(
+        models.Pedido.prestador_id == prestador_id,
+        models.Pedido.status.in_(STATUS_QUE_OCUPAM),
+        models.Pedido.data_desejada >= de,
+        models.Pedido.data_desejada < ate,
+    )
+    if ignorar_pedido_id is not None:
+        consulta = consulta.where(models.Pedido.id != ignorar_pedido_id)
+    return [(quando, duracao_de(duracao)) for quando, duracao in db.execute(consulta)]
 
 
 def comecos_do_dia(dia: models.DiaAtendimento) -> list[int]:
@@ -79,41 +105,80 @@ def comecos_do_dia(dia: models.DiaAtendimento) -> list[int]:
     return comecos
 
 
-def livres_do_dia(dia: models.DiaAtendimento, pedidos: list[datetime]) -> list[int]:
-    """Os começos do dia que nenhum pedido ativo está segurando."""
-    tomados = [p.hour * 60 + p.minute for p in pedidos if p.date() == dia.data]
-    return [
-        minuto for minuto in comecos_do_dia(dia)
-        if all(abs(minuto - t) >= DURACAO_RESERVA_MINUTOS for t in tomados)
-    ]
+def _trechos_tomados(
+    data: date, pedidos: list[tuple[datetime, int]], dia: models.DiaAtendimento | None,
+) -> list[tuple[int, int]]:
+    """Os pedidos daquele dia como trechos (começo, fim) em minutos."""
+    trechos = []
+    for quando, duracao in pedidos:
+        if quando.date() == data:
+            comeco = quando.hour * 60 + quando.minute
+            trechos.append((comeco, fim_do_trabalho(comeco, duracao, dia)))
+    return trechos
 
 
-def horarios_livres(db: Session, prestador_id: int, agora: datetime | None = None) -> list[tuple[date, list[int]]]:
+def _sobrepoe(comeco: int, fim: int, trechos: list[tuple[int, int]]) -> bool:
+    return any(comeco < fim_tomado and comeco_tomado < fim for comeco_tomado, fim_tomado in trechos)
+
+
+def livres_do_dia(dia: models.DiaAtendimento, pedidos: list[tuple[datetime, int]], duracao: int) -> list[int]:
+    """Os começos do dia em que um trabalho DESTA duração cabe sem bater em outro pedido."""
+    tomados = _trechos_tomados(dia.data, pedidos, dia)
+    livres = []
+    for minuto in comecos_do_dia(dia):
+        fim = fim_do_trabalho(minuto, duracao, dia)
+        if fim <= dia.fim_min and not _sobrepoe(minuto, fim, tomados):
+            livres.append(minuto)
+    return livres
+
+
+def _dia_inteiro(data: date) -> tuple[datetime, datetime]:
+    comeco = datetime.combine(data, datetime.min.time())
+    return comeco, comeco + timedelta(days=1)
+
+
+def horarios_livres(
+    db: Session, prestador_id: int, duracao: int | None = None, agora: datetime | None = None,
+) -> list[tuple[date, list[int]]]:
     """
     Os dias marcados dos próximos 60 dias, A PARTIR DE AMANHÃ (o profissional
-    precisa de tempo para responder), com os começos livres de cada um (em minutos).
-    Dia sem nenhum horário livre não entra na lista.
+    precisa de tempo para responder), com os começos livres de cada um (em minutos)
+    para um trabalho desta duração. Dia sem nenhum horário livre não entra na lista.
     """
+    duracao = duracao_de(duracao)
     agora = agora or datetime.now()
     primeiro = agora.date() + timedelta(days=1)
     ultimo = primeiro + timedelta(days=DIAS_A_FRENTE - 1)
-    pedidos = ocupados(db, prestador_id, datetime.combine(primeiro, datetime.min.time()),
-                       datetime.combine(ultimo + timedelta(days=1), datetime.min.time()))
+    pedidos = ocupados(db, prestador_id, _dia_inteiro(primeiro)[0], _dia_inteiro(ultimo)[1])
     resultado = []
     for dia in dias_marcados(db, prestador_id, primeiro, ultimo):
-        livres = livres_do_dia(dia, pedidos)
+        livres = livres_do_dia(dia, pedidos, duracao)
         if livres:
             resultado.append((dia.data, livres))
     return resultado
 
 
-def horario_disponivel(db: Session, prestador_id: int, quando: datetime) -> bool:
+def horario_disponivel(db: Session, prestador_id: int, quando: datetime, duracao: int | None = None) -> bool:
     """O cliente pode pedir para ESTE dia e horário? (Só vale para quem tem agenda.)"""
     if quando.second or quando.microsecond:
         return False
     dias = dias_marcados(db, prestador_id, quando.date(), quando.date())
     if not dias:
         return False
-    inicio_do_dia = datetime.combine(quando.date(), datetime.min.time())
-    pedidos = ocupados(db, prestador_id, inicio_do_dia, inicio_do_dia + timedelta(days=1))
-    return quando.hour * 60 + quando.minute in livres_do_dia(dias[0], pedidos)
+    pedidos = ocupados(db, prestador_id, *_dia_inteiro(quando.date()))
+    return quando.hour * 60 + quando.minute in livres_do_dia(dias[0], pedidos, duracao_de(duracao))
+
+
+def choca_com_outro_pedido(
+    db: Session, prestador_id: int, quando: datetime, duracao: int, ignorar_pedido_id: int,
+) -> bool:
+    """
+    Para combinar outro horário ou estender o tempo: o trabalho bateria em
+    OUTRO pedido ativo do profissional? (Aqui não exigimos dia marcado: quem
+    propõe é o próprio profissional, ele conhece a própria agenda.)
+    """
+    dias = dias_marcados(db, prestador_id, quando.date(), quando.date())
+    dia = dias[0] if dias else None
+    pedidos = ocupados(db, prestador_id, *_dia_inteiro(quando.date()), ignorar_pedido_id=ignorar_pedido_id)
+    comeco = quando.hour * 60 + quando.minute
+    return _sobrepoe(comeco, fim_do_trabalho(comeco, duracao, dia), _trechos_tomados(quando.date(), pedidos, dia))
