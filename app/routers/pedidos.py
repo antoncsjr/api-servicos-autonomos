@@ -143,24 +143,18 @@ def criar_pedido(
     # o horário fica livre de novo. A trava garante que, se dois clientes
     # pedirem ao mesmo tempo, só o primeiro consegue.
     with agenda.trava_da_agenda(servico.prestador_id):
-        if agenda.tem_agenda(db, servico.prestador_id):
-            # Com agenda: só nos horários livres dela (e o trabalho precisa
-            # CABER inteiro: um serviço de dia inteiro não começa às 16h)
-            if not agenda.horario_disponivel(
-                db, servico.prestador_id, dados.data_desejada, servico.duracao_minutos,
-            ):
+        # Só nos horários livres da agenda (e o trabalho precisa CABER inteiro:
+        # um serviço de dia inteiro não começa às 16h). Dia que o profissional
+        # não marcou no calendário = ele não atende: sem dias marcados, sem pedidos.
+        if not agenda.horario_disponivel(db, servico.prestador_id, dados.data_desejada, servico.duracao_minutos):
+            if not agenda.tem_dias_abertos(db, servico.prestador_id):
                 raise HTTPException(
                     status.HTTP_409_CONFLICT,
-                    "Este horário não está livre na agenda do profissional. Escolha outro horário.",
+                    "Este profissional ainda não abriu horários na agenda. Tente de novo em alguns dias.",
                 )
-        # Sem agenda: qualquer horário, desde que não bata em outro pedido.
-        # A mensagem não conta QUEM pediu (é de outro cliente).
-        elif agenda.choca_com_outro_pedido(
-            db, servico.prestador_id, dados.data_desejada, agenda.duracao_de(servico.duracao_minutos),
-        ):
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
-                "Este horário já está reservado com este profissional. Escolha outro horário.",
+                "Este horário não está livre na agenda do profissional. Escolha outro horário.",
             )
 
         pedido = models.Pedido(

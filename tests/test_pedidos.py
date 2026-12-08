@@ -4,7 +4,7 @@ As fixtures servico, cliente_logado e pedido estão no conftest.py.
 """
 from datetime import datetime, timedelta
 
-from tests.conftest import AMANHA, mudar_status, pagar
+from tests.conftest import AMANHA, abrir_agenda, mudar_status, pagar
 
 ONTEM = (datetime.now() - timedelta(days=1)).replace(microsecond=0).isoformat()
 
@@ -46,6 +46,7 @@ def test_prestador_tambem_contrata_e_vira_cliente_daquele_pedido(
     # Maria oferece faxina; João (eletricista) contrata a Maria
     criar_usuario("prestador", email="maria@teste.com")
     headers_maria = login("maria@teste.com")
+    abrir_agenda(client, headers_maria)
     faxina = client.post("/servicos", headers=headers_maria, json={
         "titulo": "Faxina completa", "preco": "150.00", "unidade_preco": "por_servico",
         "categoria_id": categoria["id"],

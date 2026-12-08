@@ -3,13 +3,13 @@ O pedido RESERVA o horário do profissional assim que é feito:
 - outro cliente não consegue pedir o mesmo horário (nem um que se sobreponha);
 - se o profissional recusa (ou o cliente cancela), o horário fica livre de novo;
 - se o profissional aceita, o horário continua ocupado.
-Vale para quem montou a agenda e também para quem não montou.
-(O serviço de teste leva 1 hora.)
+(O serviço de teste leva 1 hora e o profissional atende das 8h às 18h.)
+E sem dias marcados no calendário, o profissional não recebe pedidos.
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from app import agenda
-from tests.test_agenda import AMANHA, as_, dia, livres, pedir, salvar
+from tests.test_agenda import AMANHA, as_, livres, pedir, salvar
 
 
 def mudar_status(client, pedido_id, novo, headers):
@@ -21,8 +21,8 @@ def outro_cliente(criar_usuario, login, email="bia@teste.com"):
     return login(email)
 
 
-# ---------- Profissional SEM agenda montada ----------
-def test_sem_agenda_mesmo_horario_fica_reservado(client, servico, cliente_logado, criar_usuario, login):
+# ---------- O horário fica reservado ----------
+def test_mesmo_horario_fica_reservado(client, servico, cliente_logado, criar_usuario, login):
     _, headers_ana = cliente_logado
     headers_bia = outro_cliente(criar_usuario, login)
     assert pedir(client, servico["id"], headers_ana, as_(AMANHA, 14)).status_code == 201
@@ -30,11 +30,11 @@ def test_sem_agenda_mesmo_horario_fica_reservado(client, servico, cliente_logado
     resposta = pedir(client, servico["id"], headers_bia, as_(AMANHA, 14))
     assert resposta.status_code == 409
     # A mensagem não conta quem pediu (é de outro cliente)
-    assert "reservado" in resposta.json()["detail"]
+    assert "não está livre" in resposta.json()["detail"]
     assert "Ana" not in resposta.json()["detail"]
 
 
-def test_sem_agenda_horario_que_se_sobrepoe_tambem_nao(client, servico, cliente_logado, criar_usuario, login):
+def test_horario_que_se_sobrepoe_tambem_nao(client, servico, cliente_logado, criar_usuario, login):
     _, headers_ana = cliente_logado
     headers_bia = outro_cliente(criar_usuario, login)
     pedir(client, servico["id"], headers_ana, as_(AMANHA, 14))  # ocupa das 14h às 15h
@@ -46,7 +46,7 @@ def test_sem_agenda_horario_que_se_sobrepoe_tambem_nao(client, servico, cliente_
     assert pedir(client, servico["id"], headers_bia, as_(AMANHA, 13)).status_code == 201
 
 
-def test_sem_agenda_recusado_libera_o_horario(
+def test_recusado_libera_o_horario(
     client, servico, prestador_logado, cliente_logado, criar_usuario, login,
 ):
     _, headers_prestador = prestador_logado
@@ -58,7 +58,7 @@ def test_sem_agenda_recusado_libera_o_horario(
     assert pedir(client, servico["id"], headers_bia, as_(AMANHA, 14)).status_code == 201
 
 
-def test_sem_agenda_cancelado_libera_o_horario(client, servico, cliente_logado, criar_usuario, login):
+def test_cancelado_libera_o_horario(client, servico, cliente_logado, criar_usuario, login):
     _, headers_ana = cliente_logado
     headers_bia = outro_cliente(criar_usuario, login)
     pedido = pedir(client, servico["id"], headers_ana, as_(AMANHA, 14)).json()
@@ -67,7 +67,7 @@ def test_sem_agenda_cancelado_libera_o_horario(client, servico, cliente_logado, 
     assert pedir(client, servico["id"], headers_bia, as_(AMANHA, 14)).status_code == 201
 
 
-def test_sem_agenda_aceito_continua_ocupado(
+def test_aceito_continua_ocupado(
     client, servico, prestador_logado, cliente_logado, criar_usuario, login,
 ):
     _, headers_prestador = prestador_logado
@@ -79,7 +79,7 @@ def test_sem_agenda_aceito_continua_ocupado(
     assert pedir(client, servico["id"], headers_bia, as_(AMANHA, 14)).status_code == 409
 
 
-def test_sem_agenda_outro_dia_ou_outra_hora_pode(client, servico, cliente_logado, criar_usuario, login):
+def test_outro_dia_ou_outra_hora_pode(client, servico, cliente_logado, criar_usuario, login):
     _, headers_ana = cliente_logado
     headers_bia = outro_cliente(criar_usuario, login)
     pedir(client, servico["id"], headers_ana, as_(AMANHA, 14))
@@ -87,7 +87,7 @@ def test_sem_agenda_outro_dia_ou_outra_hora_pode(client, servico, cliente_logado
     assert pedir(client, servico["id"], headers_bia, as_(AMANHA + timedelta(days=1), 14)).status_code == 201
 
 
-def test_sem_agenda_a_combinar_reserva_uma_hora(client, servico, prestador_logado, cliente_logado, criar_usuario, login):
+def test_a_combinar_reserva_uma_hora(client, servico, prestador_logado, cliente_logado, criar_usuario, login):
     _, headers_prestador = prestador_logado
     _, headers_ana = cliente_logado
     headers_bia = outro_cliente(criar_usuario, login)
@@ -99,7 +99,7 @@ def test_sem_agenda_a_combinar_reserva_uma_hora(client, servico, prestador_logad
     assert pedir(client, servico["id"], headers_bia, as_(AMANHA, 15)).status_code == 201
 
 
-# ---------- Profissional COM agenda ----------
+# ---------- A lista de horários livres ----------
 def test_com_agenda_recusado_volta_para_a_lista(client, servico, prestador_logado, cliente_logado):
     _, headers_prestador = prestador_logado
     _, headers_cliente = cliente_logado
@@ -160,30 +160,42 @@ def test_regra_pura_choca_sem_ignorar_pedido(db, prestador_logado):
     assert not agenda.choca_com_outro_pedido(db, prestador["id"], as_(AMANHA, 14), 60)
 
 
-# ---------- O app vê os horários reservados (profissional sem agenda) ----------
-def test_sem_agenda_lista_os_horarios_reservados(client, servico, cliente_logado):
-    _, headers = cliente_logado
-    assert livres(client, servico, com_servico=True)["reservados"] == []
-    pedir(client, servico["id"], headers, as_(AMANHA, 14))  # ocupa das 14h às 15h
-
-    resposta = livres(client, servico, com_servico=True)
-    assert resposta["tem_agenda"] is False
-    # Um trabalho de 1h que começasse 13:30, 14:00 ou 14:30 bateria no pedido
-    assert resposta["reservados"] == [{"data": str(AMANHA), "horarios": ["13:30", "14:00", "14:30"]}]
-
-
-def test_sem_agenda_recusado_sai_dos_reservados(client, servico, prestador_logado, cliente_logado):
+# ---------- Sem dias marcados, sem pedidos ----------
+def test_sem_agenda_montada_nao_recebe_pedido(client, servico, prestador_logado, cliente_logado):
     _, headers_prestador = prestador_logado
     _, headers = cliente_logado
-    pedido = pedir(client, servico["id"], headers, as_(AMANHA, 14)).json()
-    mudar_status(client, pedido["id"], "recusado", headers_prestador)
-    assert livres(client, servico, com_servico=True)["reservados"] == []
+    salvar(client, headers_prestador, padrao=None, dias=[])  # desliga a agenda
+
+    resposta = pedir(client, servico["id"], headers, as_(AMANHA, 10))
+    assert resposta.status_code == 409
+    assert "ainda não abriu horários" in resposta.json()["detail"]
+    assert livres(client, servico) == {"tem_agenda": False, "dias": []}
 
 
-def test_com_agenda_nao_manda_reservados(client, servico, prestador_logado, cliente_logado):
+def test_agenda_sem_dias_marcados_nao_recebe_pedido(client, servico, prestador_logado, cliente_logado):
     _, headers_prestador = prestador_logado
     _, headers = cliente_logado
-    salvar(client, headers_prestador)
-    pedir(client, servico["id"], headers, as_(AMANHA, 9))
-    # Com agenda, o horário ocupado simplesmente não aparece entre os livres
-    assert livres(client, servico, com_servico=True)["reservados"] == []
+    salvar(client, headers_prestador, dias=[])
+
+    resposta = pedir(client, servico["id"], headers, as_(AMANHA, 10))
+    assert resposta.status_code == 409
+    assert "ainda não abriu horários" in resposta.json()["detail"]
+
+
+def test_dia_nao_marcado_e_dia_sem_atendimento(client, servico, prestador_logado, cliente_logado):
+    _, headers_prestador = prestador_logado
+    _, headers = cliente_logado
+    salvar(client, headers_prestador, dias=[{"data": str(AMANHA), "inicio": 8 * 60, "fim": 10 * 60}])
+
+    depois = AMANHA + timedelta(days=1)
+    resposta = pedir(client, servico["id"], headers, as_(depois, 9))
+    assert resposta.status_code == 409
+    assert "não está livre" in resposta.json()["detail"]
+    assert pedir(client, servico["id"], headers, as_(AMANHA, 9)).status_code == 201
+
+
+def test_regra_pura_tem_dias_abertos(client, db, servico, prestador_logado):
+    prestador, headers = prestador_logado
+    assert agenda.tem_dias_abertos(db, prestador["id"])
+    salvar(client, headers, dias=[])
+    assert not agenda.tem_dias_abertos(db, prestador["id"])
