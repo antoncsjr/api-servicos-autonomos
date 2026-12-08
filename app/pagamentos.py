@@ -14,6 +14,9 @@ POR QUE NÃO TEM COMO BURLAR
 5. O dinheiro fica RETIDO. Ninguém aperta "liberar": a API libera sozinha
    quando o pedido é concluído (pelo cliente ou pelo prazo de 48h) e devolve
    sozinha quando o pedido é cancelado.
+7. Ao liberar, a parte do profissional vai para a conta de recebimento DELE
+   (no Asaas, uma subconta em nome dele). O valor sai do pagamento guardado
+   aqui no servidor, nunca de um número que o app mande.
 6. O código de início só aparece para o cliente DEPOIS do pagamento: o
    prestador nunca sai de casa para um serviço que não foi pago.
 
@@ -21,12 +24,22 @@ DOIS INTERMEDIADORES
 - ProvedorSimulado: de mentira, para estudar e para os testes automáticos.
 - ProvedorAsaas: o Asaas de verdade (sandbox ou produção, veja app/config.py).
 Os dois têm os mesmos métodos; PROVEDOR_PAGAMENTO escolhe qual vale. O resto do
-sistema (pedidos, carteira) não sabe qual está sendo usado.
+sistema (pedidos, ganhos) não sabe qual está sendo usado.
 
-ONDE O DINHEIRO FICA (fase atual)
-O cliente paga na conta do Home In Work no Asaas, e os saques saem dela por Pix.
-Antes do lançamento, o plano é passar para subcontas + split + custódia do Asaas
-(o dinheiro do profissional fica guardado no Asaas, não na conta do app).
+ONDE O DINHEIRO FICA
+1. O cliente paga a cobrança, criada pela conta do Home In Work no Asaas.
+2. Enquanto o serviço não é confirmado, o valor fica RETIDO nessa conta
+   (assim dá para devolver ao cliente se o pedido for cancelado ou contestado).
+3. Serviço confirmado: a API transfere a parte do profissional (sem a taxa)
+   para a conta de recebimento dele no Asaas (transferência entre contas Asaas,
+   pelo walletId). É o "repasse". A taxa fica na conta do Home In Work.
+4. O profissional vê o saldo e manda para o banco dele pelo próprio Asaas.
+   O app não tem carteira, saque nem chave Pix: o dinheiro não fica com a gente.
+
+Por que não o "split" do Asaas na hora do pagamento? O split paga o profissional
+assim que o cliente paga, ANTES do serviço. A custódia do Asaas (Conta Escrow)
+só segura o dinheiro quando quem emite a cobrança é a própria subconta, e por
+no máximo 45 dias. O repasse na conclusão protege o cliente em qualquer prazo.
 """
 import hashlib
 import hmac
@@ -109,8 +122,9 @@ class Aviso:
     Um aviso do intermediador já "traduzido" para a nossa língua. Cada
     intermediador escreve do seu jeito; daqui para a frente o resto do
     sistema só conhece este formato.
-    tipo: "pagamento" ou "saque"
-    evento: pagamento -> "aprovado" | "outro"; saque -> "pago" | "falhou" | "outro"
+    tipo: "pagamento", "repasse" ou "conta" (a conta de recebimento do profissional)
+    evento: pagamento -> "aprovado" | "outro"; repasse -> "feito" | "falhou" | "outro";
+            conta -> "aprovada" | "recusada" | "em_analise" | "outro"
     """
     tipo: str
     id_externo: str
@@ -173,26 +187,31 @@ class ProvedorSimulado:
         """Pergunta ao intermediador como está a cobrança. O simulado só avisa pelo webhook."""
         return None
 
-    def consultar_saque(self, saque: models.Saque) -> Aviso | None:
-        return None
-
     def cancelar(self, pagamento: models.Pagamento) -> None:
         """De verdade: apaga a cobrança ainda não paga (o link antigo para de funcionar)."""
 
-    def liberar(self, pagamento: models.Pagamento) -> None:
-        """
-        De verdade: avisa o intermediador que este dinheiro já é do prestador.
-        Ele fica na CARTEIRA do prestador até ele pedir o saque (veja transferir).
-        """
+    # ----- Conta de recebimento e repasse -----
+    # O simulado não EXIGE conta de recebimento: dá para estudar o app inteiro
+    # sem cadastrar nada. Se a pessoa cadastrar, ela já sai "aprovada".
+    exige_conta_recebimento = False
 
-    def transferir(self, saque: models.Saque) -> tuple[str, bool]:
+    def criar_conta_recebimento(self, usuario: models.Usuario, dados) -> None:
+        """De verdade: abre a subconta do profissional no intermediador."""
+        usuario.asaas_conta_id = f"sim_conta_{secrets.token_urlsafe(8)}"
+        usuario.asaas_wallet_id = f"sim_wallet_{secrets.token_urlsafe(8)}"
+        usuario.recebimento_situacao = "aprovada"
+
+    def repassar(self, pagamento: models.Pagamento) -> tuple[str, bool]:
         """
-        Manda o Pix do saque para a chave do prestador. Devolve (número da
-        transferência lá no intermediador, já caiu?). Nos de verdade o Pix pode
-        levar alguns segundos: aí volta False e a confirmação chega depois por
-        aviso (webhook), como no pagamento. O simulado confirma na hora.
+        Manda a parte do profissional para a conta de recebimento dele.
+        Devolve (número da transferência lá, já caiu?). Nos de verdade pode
+        levar uns segundos: volta False e a confirmação chega depois por aviso
+        (webhook) ou consulta. O simulado confirma na hora.
         """
-        return f"sim_saque_{secrets.token_urlsafe(16)}", True
+        return f"sim_repasse_{secrets.token_urlsafe(16)}", True
+
+    def consultar_repasse(self, pagamento: models.Pagamento) -> Aviso | None:
+        return None
 
     def devolver(self, pagamento: models.Pagamento) -> None:
         """De verdade: pede ao intermediador o estorno (Pix devolvido / cartão estornado)."""
@@ -209,8 +228,6 @@ class ProvedorAsaas:
     """
     nome = "asaas"
 
-    # Tipo da chave Pix aqui no app -> nome que o Asaas usa
-    TIPOS_CHAVE = {"cpf": "CPF", "cnpj": "CNPJ", "email": "EMAIL", "telefone": "PHONE", "aleatoria": "EVP"}
     # CONFIRMED = aprovado (cartão: o dinheiro entra na conta depois); RECEIVED = já entrou
     STATUS_PAGO = {"CONFIRMED", "RECEIVED", "RECEIVED_IN_CASH"}
     EVENTOS_PAGO = {"PAYMENT_CONFIRMED", "PAYMENT_RECEIVED"}
@@ -298,14 +315,20 @@ class ProvedorAsaas:
                 )
             if evento.startswith("TRANSFER_"):
                 return self._aviso_de_transferencia(dados["transfer"])
+            if evento.startswith("ACCOUNT_STATUS_GENERAL_APPROVAL_"):
+                # A análise GERAL da subconta (documentos + dados) terminou ou mudou
+                situacao = evento.removeprefix("ACCOUNT_STATUS_GENERAL_APPROVAL_")
+                traducao = {"APPROVED": "aprovada", "REJECTED": "recusada",
+                            "AWAITING_APPROVAL": "em_analise", "PENDING": "em_analise"}
+                return Aviso("conta", str(dados["account"]["id"]), traducao.get(situacao, "outro"))
         except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
             raise AvisoInvalido("Aviso mal formado")
         return Aviso("outro", "", "outro")
 
     def _aviso_de_transferencia(self, transferencia: dict) -> Aviso:
         situacao = transferencia["status"]
-        evento = {"DONE": "pago", "FAILED": "falhou", "CANCELLED": "falhou"}.get(situacao, "outro")
-        return Aviso("saque", str(transferencia["id"]), evento, motivo=transferencia.get("failReason"))
+        evento = {"DONE": "feito", "FAILED": "falhou", "CANCELLED": "falhou"}.get(situacao, "outro")
+        return Aviso("repasse", str(transferencia["id"]), evento, motivo=transferencia.get("failReason"))
 
     def consultar(self, pagamento: models.Pagamento) -> Aviso | None:
         """
@@ -316,31 +339,62 @@ class ProvedorAsaas:
         evento = "aprovado" if cobranca.get("status") in self.STATUS_PAGO else "outro"
         return Aviso("pagamento", pagamento.id_externo, evento, Decimal(str(cobranca["value"])))
 
-    def consultar_saque(self, saque: models.Saque) -> Aviso | None:
-        return self._aviso_de_transferencia(self._chamar("GET", f"/transfers/{saque.id_externo}"))
-
     def cancelar(self, pagamento: models.Pagamento) -> None:
         self._chamar("DELETE", f"/payments/{pagamento.id_externo}")
 
-    def liberar(self, pagamento: models.Pagamento) -> None:
-        """
-        Nesta fase o dinheiro já está na conta do Home In Work no Asaas: liberar é
-        só a carteira do prestador passar a contar com ele (nada a pedir ao Asaas).
-        """
+    # ----- Conta de recebimento (subconta) e repasse -----
+    # Com o Asaas, o profissional PRECISA da conta: é para lá que o dinheiro vai
+    exige_conta_recebimento = True
 
-    def transferir(self, saque: models.Saque) -> tuple[str, bool]:
+    def criar_conta_recebimento(self, usuario: models.Usuario, dados) -> None:
+        """
+        Abre a subconta do profissional no Asaas (POST /accounts). O Asaas manda
+        um e-mail para ele criar a senha e enviar os documentos; é lá (site ou
+        app do Asaas) que ele vê o saldo e transfere para o banco.
+
+        A resposta traz também uma chave de API da subconta: ela NÃO é guardada
+        nem registrada no log. A API não precisa dela (as transferências saem da
+        conta principal) e uma chave guardada é uma chave que pode vazar.
+        """
+        corpo = {
+            "name": usuario.nome,
+            "email": usuario.email,
+            "cpfCnpj": dados.cpf_cnpj,
+            "mobilePhone": usuario.telefone,
+            "incomeValue": float(dados.renda_mensal),
+            "address": dados.endereco,
+            "addressNumber": dados.numero,
+            "province": dados.bairro,
+            "postalCode": dados.cep,
+        }
+        if dados.complemento:
+            corpo["complement"] = dados.complemento
+        if dados.data_nascimento:
+            corpo["birthDate"] = dados.data_nascimento.isoformat()
+        if dados.tipo_empresa:
+            corpo["companyType"] = dados.tipo_empresa
+        conta = self._chamar("POST", "/accounts", corpo)
+        usuario.asaas_conta_id = conta["id"]
+        usuario.asaas_wallet_id = conta["walletId"]
+        usuario.recebimento_situacao = "em_analise"
+
+    def repassar(self, pagamento: models.Pagamento) -> tuple[str, bool]:
+        prestador = pagamento.pedido.prestador
+        if not prestador.asaas_wallet_id:
+            # Fica RETIDO; a próxima sincronização tenta de novo (depois que ele cadastrar)
+            raise ErroProvedor("O profissional ainda não tem conta de recebimento")
         transferencia = self._chamar("POST", "/transfers", {
-            "value": float(saque.valor),
-            "operationType": "PIX",
-            "pixAddressKey": saque.pix_chave,
-            "pixAddressKeyType": self.TIPOS_CHAVE[saque.pix_tipo],
-            "description": "Saque Home In Work",
-            "externalReference": f"saque-{saque.id}",
+            "value": float(pagamento.valor_prestador),
+            "walletId": prestador.asaas_wallet_id,  # transferência entre contas Asaas
+            "externalReference": f"repasse-pedido-{pagamento.pedido_id}",
         })
         situacao = transferencia.get("status")
         if situacao in ("FAILED", "CANCELLED"):
             raise ErroProvedor(transferencia.get("failReason") or "O Asaas recusou a transferência")
         return transferencia["id"], situacao == "DONE"
+
+    def consultar_repasse(self, pagamento: models.Pagamento) -> Aviso | None:
+        return self._aviso_de_transferencia(self._chamar("GET", f"/transfers/{pagamento.repasse_id_externo}"))
 
     def devolver(self, pagamento: models.Pagamento) -> None:
         self._chamar("POST", f"/payments/{pagamento.id_externo}/refund")
@@ -367,11 +421,15 @@ def processar_aviso(db: Session, aviso: Aviso) -> None:
             raise AvisoInvalido("Cobrança desconhecida")
         if aviso.evento == "aprovado":
             aplicar_pagamento_aprovado(db, pagamento, aviso.valor)
-    elif aviso.tipo == "saque":
-        saque = db.scalar(select(models.Saque).where(models.Saque.id_externo == aviso.id_externo))
-        if saque is None:
+    elif aviso.tipo == "repasse":
+        pagamento = db.scalar(select(models.Pagamento).where(models.Pagamento.repasse_id_externo == aviso.id_externo))
+        if pagamento is None:
             raise AvisoInvalido("Transferência desconhecida")
-        aplicar_resultado_do_saque(db, saque, aviso)
+        aplicar_resultado_do_repasse(db, pagamento, aviso)
+    elif aviso.tipo == "conta" and aviso.evento != "outro":
+        usuario = db.scalar(select(models.Usuario).where(models.Usuario.asaas_conta_id == aviso.id_externo))
+        if usuario is not None:
+            aplicar_situacao_da_conta(db, usuario, aviso.evento)
     # Outros avisos (cobrança criada, vencida...): só respondemos "recebido"
 
 
@@ -414,40 +472,91 @@ def aplicar_pagamento_aprovado(db: Session, pagamento: models.Pagamento, valor_p
     )
 
 
-def aplicar_resultado_do_saque(db: Session, saque: models.Saque, aviso: Aviso) -> None:
-    """O Pix do saque caiu (PAGO) ou voltou (FALHOU: o valor volta para a carteira)."""
-    if saque.status != models.StatusSaque.SOLICITADO:
-        return  # idempotência
-    if aviso.evento == "pago":
-        saque.status = models.StatusSaque.PAGO
-        saque.pago_em = agora_utc()
+def aplicar_resultado_do_repasse(db: Session, pagamento: models.Pagamento, aviso: Aviso) -> None:
+    """
+    A transferência para a conta do profissional caiu (FEITO) ou voltou (FALHOU:
+    a próxima sincronização manda de novo, sozinha).
+    """
+    if pagamento.repasse_status not in (models.StatusRepasse.ENVIANDO, models.StatusRepasse.VERIFICAR):
+        return  # idempotência: aviso repetido não muda nada
+    if aviso.evento == "feito":
+        pagamento.repasse_status = models.StatusRepasse.FEITO
+        pagamento.repassado_em = agora_utc()
+        pagamento.repasse_motivo = None
     elif aviso.evento == "falhou":
-        saque.status = models.StatusSaque.FALHOU
-        saque.motivo_falha = (aviso.motivo or "O banco recusou a transferência.")[:200]
+        pagamento.repasse_status = models.StatusRepasse.FALHOU
+        pagamento.repasse_motivo = (aviso.motivo or "O intermediador recusou a transferência.")[:200]
+    else:
+        return
     db.commit()
 
 
-def atualizar_saques_pendentes(db: Session, usuario_id: int) -> None:
+def aplicar_situacao_da_conta(db: Session, usuario: models.Usuario, situacao: str) -> None:
+    """O Asaas terminou (ou mudou) a análise da conta de recebimento."""
+    if usuario.recebimento_situacao == situacao:
+        return  # aviso repetido
+    usuario.recebimento_situacao = situacao
+    db.commit()
+    # O aviso não leva dado sensível nenhum: só "olhe no app"
+    if situacao == "aprovada":
+        notificacoes.avisar(db, usuario, "conta_recebimento", "Conta de recebimento aprovada",
+                            "Tudo certo! O dinheiro dos seus serviços já pode cair na sua conta.")
+    elif situacao == "recusada":
+        notificacoes.avisar(db, usuario, "conta_recebimento", "Conta de recebimento com pendência",
+                            "O intermediador de pagamento pediu ajustes. Veja na aba Ganhos.")
+
+
+def atualizar_repasses_pendentes(db: Session, prestador_id: int) -> None:
     """
-    Pergunta ao intermediador como estão os saques ainda "enviando" desta pessoa.
-    (Sem webhook, é assim que a carteira descobre que o Pix caiu.)
+    Pergunta ao intermediador como estão as transferências ainda "enviando" deste
+    profissional. (Sem webhook, é assim que a aba Ganhos descobre que caiu.)
     """
-    pendentes = db.scalars(select(models.Saque).where(
-        models.Saque.usuario_id == usuario_id,
-        models.Saque.status == models.StatusSaque.SOLICITADO,
-        models.Saque.id_externo.is_not(None),
-    )).all()
+    pendentes = db.scalars(
+        select(models.Pagamento).join(models.Pagamento.pedido).where(
+            models.Pedido.prestador_id == prestador_id,
+            models.Pagamento.repasse_status == models.StatusRepasse.ENVIANDO,
+            models.Pagamento.repasse_id_externo.is_not(None),
+        )
+    ).all()
     provedor = provedor_atual()
-    for saque in pendentes:
-        if saque.provedor != provedor.nome:
+    for pagamento in pendentes:
+        if pagamento.provedor != provedor.nome:
             continue
         try:
-            aviso = provedor.consultar_saque(saque)
+            aviso = provedor.consultar_repasse(pagamento)
         except ErroProvedor:
-            log.warning("Não deu para consultar o saque %s agora", saque.id)
+            log.warning("Não deu para consultar o repasse do pagamento %s agora", pagamento.id)
             continue
         if aviso is not None:
-            aplicar_resultado_do_saque(db, saque, aviso)
+            aplicar_resultado_do_repasse(db, pagamento, aviso)
+
+
+def repassar_ao_prestador(provedor, pagamento: models.Pagamento) -> None:
+    """
+    Manda a parte do profissional para a conta de recebimento dele e anota o
+    resultado no pagamento. Quem chama faz o commit.
+
+    Se o intermediador RECUSOU (erro certo), a exceção sobe: nada foi enviado e
+    a próxima sincronização tenta de novo. Se a resposta NÃO VOLTOU (incerto),
+    não dá para saber se o dinheiro saiu: marcamos VERIFICAR e NÃO tentamos de
+    novo sozinhos (tentar poderia pagar duas vezes). A equipe confere no Asaas.
+    """
+    try:
+        id_externo, ja_caiu = provedor.repassar(pagamento)
+    except ErroProvedor as erro:
+        if not erro.incerto:
+            raise
+        log.error("Repasse do pagamento %s sem resposta: conferir no intermediador", pagamento.id)
+        pagamento.repasse_status = models.StatusRepasse.VERIFICAR
+        pagamento.repasse_motivo = "Sem resposta do intermediador. Conferindo."
+        return
+    pagamento.repasse_id_externo = id_externo
+    pagamento.repasse_motivo = None
+    if ja_caiu:
+        pagamento.repasse_status = models.StatusRepasse.FEITO
+        pagamento.repassado_em = agora_utc()
+    else:
+        pagamento.repasse_status = models.StatusRepasse.ENVIANDO
 
 
 # ---------------------------------------------------------------------------
@@ -455,7 +564,8 @@ def atualizar_saques_pendentes(db: Session, usuario_id: int) -> None:
 # ---------------------------------------------------------------------------
 def sincronizar_pagamentos(db: Session) -> None:
     """
-    Concluído + dinheiro retido   -> libera para o prestador
+    Concluído + dinheiro retido   -> libera e repassa à conta do prestador
+    Liberado + repasse que falhou -> tenta o repasse de novo
     Cancelado + dinheiro retido   -> devolve para o cliente
     Cancelado + ainda não pago    -> anula a cobrança
 
@@ -467,6 +577,7 @@ def sincronizar_pagamentos(db: Session) -> None:
     pendentes = db.scalars(
         select(Pg).join(P, P.id == Pg.pedido_id).where(
             ((P.status == models.StatusPedido.CONCLUIDO) & (Pg.status == models.StatusPagamento.RETIDO))
+            | ((Pg.status == models.StatusPagamento.LIBERADO) & (Pg.repasse_status == models.StatusRepasse.FALHOU))
             | ((P.status == models.StatusPedido.CANCELADO)
                & Pg.status.in_([models.StatusPagamento.RETIDO, models.StatusPagamento.AGUARDANDO]))
         )
@@ -478,8 +589,12 @@ def sincronizar_pagamentos(db: Session) -> None:
     agora = agora_utc()
     for pagamento in pendentes:
         try:
-            if pagamento.pedido.status == models.StatusPedido.CONCLUIDO:
-                provedor.liberar(pagamento)
+            if pagamento.status == models.StatusPagamento.LIBERADO:
+                repassar_ao_prestador(provedor, pagamento)  # nova tentativa
+            elif pagamento.pedido.status == models.StatusPedido.CONCLUIDO:
+                # Só vira LIBERADO depois que o repasse foi pedido (ou ficou "a conferir"):
+                # se o intermediador recusar, continua RETIDO e tenta de novo depois
+                repassar_ao_prestador(provedor, pagamento)
                 pagamento.status = models.StatusPagamento.LIBERADO
                 pagamento.liberado_em = agora
             elif pagamento.status == models.StatusPagamento.RETIDO:
