@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
-from app import cidades
+from app import cidades, config
 from app.models import (
     PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
 )
@@ -244,6 +244,8 @@ class UsuarioResposta(BaseModel):
     # Calculados pelo banco (veja column_property em models.py). Sem avaliações, ficam vazios.
     media_avaliacoes: float | None
     total_avaliacoes: int
+    # True só para a equipe do Home In Work: o app pode mostrar a área de disputas
+    eh_admin: bool = False
     # Repare: NÃO existe campo de senha aqui. Ela nunca sai da API.
 
 
@@ -442,6 +444,11 @@ class PedidoResposta(BaseModel):
     respondido_em: datetime | None = None
     # As fotos-prova dos DOIS lados (veja "lado"). "url" é uma rota que EXIGE login
     fotos_contestacao: list["FotoContestacaoResposta"] = []
+    # Decisão da equipe, quando os dois não se acertaram: "liberar" ou "devolver".
+    # Quem decidiu NÃO aparece (protege a pessoa da equipe), mas o porquê sim.
+    decisao_disputa: str | None = None
+    justificativa_decisao: str | None = None
+    decidido_em: datetime | None = None
     concluido_em: datetime | None = None
     concluido_automaticamente: bool = False
     # Vazio enquanto o cliente não avaliou. O app usa isso para decidir se
@@ -551,6 +558,48 @@ class FotoContestacaoResposta(BaseModel):
     enviada_em: datetime
 
 
+# ---------- Equipe: disputas ----------
+class DisputaResumo(BaseModel):
+    """Uma linha da fila de disputas da equipe."""
+    pedido_id: int
+    servico: str
+    cliente: str
+    prestador: str
+    valor: Decimal
+    contestado_em: datetime | None
+    prestador_respondeu: bool
+
+
+class DisputaDetalhe(BaseModel):
+    """
+    TUDO o que a equipe precisa para julgar, numa tela só: o pedido (com a linha
+    do tempo, o motivo e a resposta), as fotos dos dois lados e a conversa.
+    As fotos aqui apontam para a rota da EQUIPE (a rota normal só aceita o
+    cliente e o prestador do pedido).
+    """
+    pedido: PedidoResposta
+    fotos: list[FotoContestacaoResposta]
+    mensagens: list["MensagemResposta"]
+
+
+class DecisaoDisputa(BaseModel):
+    decisao: Literal["liberar", "devolver"] = Field(
+        description="liberar = o pagamento vai para o prestador; devolver = volta para o cliente",
+    )
+    justificativa: str = Field(max_length=2000, description="Por que essa decisão (mínimo 30 caracteres)")
+
+    @field_validator("justificativa")
+    @classmethod
+    def justificativa_explicada(cls, valor: str) -> str:
+        # Os dois lados vão ler isto: "procede" não explica nada
+        valor = " ".join(valor.split())
+        if len(valor) < config.JUSTIFICATIVA_MINIMA:
+            raise ValueError(
+                f"Explique a decisão para os dois lados (mínimo {config.JUSTIFICATIVA_MINIMA} caracteres)",
+            )
+        return valor
+
+
 # ---------- Chat do pedido ----------
 LIMITE_MENSAGEM = 2000
 
@@ -621,3 +670,4 @@ class InformacoesPrivacidade(BaseModel):
 # Agora que AvaliacaoResposta existe, o Pydantic consegue completar o PedidoResposta
 PedidoResposta.model_rebuild()
 CobrancaResposta.model_rebuild()
+DisputaDetalhe.model_rebuild()
