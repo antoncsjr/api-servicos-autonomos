@@ -11,3 +11,6 @@ privado/
 
 # Configurações do editor
 .vscode/
+
+# Chaves secretas (Asaas, e-mail...): ficam só no seu computador
+.env

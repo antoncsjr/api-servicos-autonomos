@@ -5,6 +5,8 @@ O caminho do dinheiro:
   1. Cliente: POST /pedidos/{id}/pagamento  -> recebe um link para pagar
   2. Cliente paga NO INTERMEDIADOR (nunca no nosso app: não vemos cartão nem Pix)
   3. Intermediador -> POST /pagamentos/webhook/{provedor}, aviso ASSINADO
+     (ou, sem webhook, o app pede POST /pedidos/{id}/pagamento/verificar e a
+     API pergunta ao intermediador; o app nunca diz "paguei")
   4. API confere tudo e marca como RETIDO; o código de início aparece
   5. Pedido concluído -> liberado ao prestador; cancelado -> devolvido ao cliente
 
@@ -14,7 +16,7 @@ import json
 from decimal import Decimal
 from html import escape
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,7 +24,9 @@ from sqlalchemy.orm import Session
 from app import config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
-from app.pagamentos import AvisoInvalido, assinar, processar_aviso, provedor_atual, taxa_atual
+from app.pagamentos import (
+    AvisoInvalido, ErroProvedor, aplicar_pagamento_aprovado, assinar, processar_aviso, provedor_atual, taxa_atual,
+)
 from app.regras_pedido import CLIENTE
 from app.routers.pedidos import buscar_pedido_do_usuario, exigir_papel, para_resposta
 
@@ -46,6 +50,7 @@ def ver_taxa():
 def pagar_pedido(
     pedido_id: int,
     request: Request,
+    dados: schemas.PagamentoCriar | None = None,
     cliente: models.Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
@@ -65,6 +70,20 @@ def pagar_pedido(
         raise HTTPException(status.HTTP_409_CONFLICT, "Este pedido já foi pago")
 
     if pagamento is None:
+        cpf = dados.cpf if dados else None
+        if provedor.precisa_cpf(cliente) and not cpf:
+            # 428 = "falta uma coisa antes": o app entende e pede o CPF à pessoa
+            raise HTTPException(
+                status.HTTP_428_PRECONDITION_REQUIRED,
+                "Para pagar, informe seu CPF. Ele vai só para o intermediador de pagamento.",
+            )
+        try:
+            provedor.preparar_cliente(cliente, cpf)
+            db.commit()  # o número de cliente fica salvo mesmo se a cobrança falhar
+        except ErroProvedor as erro:
+            db.rollback()
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"O intermediador recusou: {erro}")
+
         pagamento = models.Pagamento(
             pedido=pedido,
             provedor=provedor.nome,
@@ -73,7 +92,11 @@ def pagar_pedido(
             valor_prestador=pedido.valor_prestador,
             status=models.StatusPagamento.AGUARDANDO,
         )
-        pagamento.id_externo = provedor.criar_cobranca(pagamento)
+        try:
+            pagamento.id_externo = provedor.criar_cobranca(pagamento)
+        except ErroProvedor as erro:
+            db.rollback()
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Não foi possível criar a cobrança: {erro}")
         db.add(pagamento)
         db.commit()
         db.refresh(pedido)
@@ -84,22 +107,55 @@ def pagar_pedido(
     return schemas.CobrancaResposta(link_pagamento=link, pedido=para_resposta(pedido, cliente))
 
 
+@router.post("/pedidos/{pedido_id}/pagamento/verificar", response_model=schemas.PedidoResposta)
+def verificar_pagamento(
+    pedido_id: int,
+    cliente: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    O cliente voltou da página de pagamento: a API PERGUNTA ao intermediador
+    (com a chave secreta dela) se a cobrança foi paga. O app não diz "paguei":
+    quem responde é o intermediador. Útil quando o webhook não chega (ex.: a
+    API rodando no seu computador, sem endereço público).
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, cliente, db)
+    exigir_papel(pedido, cliente, CLIENTE)
+    pagamento = pedido.pagamento
+    provedor = provedor_atual()
+    if (pagamento is not None and pagamento.status == models.StatusPagamento.AGUARDANDO
+            and pagamento.provedor == provedor.nome):
+        try:
+            aviso = provedor.consultar(pagamento)
+        except ErroProvedor as erro:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Não foi possível consultar o pagamento: {erro}")
+        if aviso is not None and aviso.evento == "aprovado":
+            try:
+                aplicar_pagamento_aprovado(db, pagamento, aviso.valor)
+            except AvisoInvalido as erro:
+                raise HTTPException(status.HTTP_409_CONFLICT, str(erro))
+        db.refresh(pedido)
+    return para_resposta(pedido, cliente)
+
+
 @router.post("/pagamentos/webhook/{provedor}", include_in_schema=False)
 async def receber_aviso(
     provedor: str,
     request: Request,
-    x_assinatura: str = Header(default=""),
     db: Session = Depends(get_db),
 ):
     """
     Rota que SÓ o intermediador chama. Não tem login (quem chama é um servidor,
-    não uma pessoa): a segurança é a assinatura no cabeçalho X-Assinatura.
+    não uma pessoa): a segurança é conferida pelo intermediador escolhido
+    (simulado: assinatura no cabeçalho X-Assinatura; Asaas: o token no
+    cabeçalho asaas-access-token).
     """
     if provedor != config.PROVEDOR_PAGAMENTO:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     corpo = await request.body()  # o texto EXATO, byte a byte: é ele que foi assinado
     try:
-        processar_aviso(db, corpo, x_assinatura)
+        aviso = provedor_atual().ler_aviso(request.headers, corpo)
+        processar_aviso(db, aviso)
     except AvisoInvalido as erro:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(erro))
     return {"recebido": True}
@@ -155,7 +211,8 @@ def confirmar_pagamento_simulado(id_externo: str, db: Session = Depends(get_db))
     aviso = json.dumps({"id_externo": id_externo, "evento": "pagamento_aprovado", "valor": str(pagamento.valor)})
     corpo = aviso.encode()
     try:
-        processar_aviso(db, corpo, assinar(corpo))
+        provedor = provedor_atual()
+        processar_aviso(db, provedor.ler_aviso({"x-assinatura": assinar(corpo)}, corpo))
     except AvisoInvalido as erro:
         return pagina("Pagamento", f"<h2>Não deu certo</h2><p>{escape(str(erro))}</p>")
     return pagina("Pago", "<h2>Pagamento aprovado ✅</h2><p>O valor fica guardado com segurança até o "

@@ -13,6 +13,32 @@ DOIS TOKENS (padrão usado por apps como iFood e Uber):
 import os
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
+
+
+def _carregar_env() -> None:
+    """
+    Lê o arquivo .env (na pasta da API), se existir, e coloca cada linha
+    NOME=valor nas variáveis de ambiente.
+
+    Por que um arquivo .env? Chaves secretas (como a do Asaas) não podem ficar no
+    código, que vai para o GitHub. O .env fica só no seu computador (ele está no
+    .gitignore). Uma variável já definida no sistema vale mais que a do arquivo.
+    """
+    arquivo = Path(__file__).resolve().parent.parent / ".env"
+    if not arquivo.exists():
+        return
+    for linha in arquivo.read_text(encoding="utf-8").splitlines():
+        linha = linha.strip()
+        if not linha or linha.startswith("#") or "=" not in linha:
+            continue
+        nome, valor = linha.split("=", 1)
+        os.environ.setdefault(nome.strip(), valor.strip().strip('"').strip("'"))
+
+
+# Os testes ligam HOMEINWORK_SEM_ENV=1: eles nunca usam as chaves do seu .env
+if os.getenv("HOMEINWORK_SEM_ENV") != "1":
+    _carregar_env()
 
 # "desenvolvimento" (seu PC) ou "producao" (servidor aberto ao público).
 # Em produção, a API se RECUSA a ligar com as chaves de exemplo (veja abaixo).
@@ -77,8 +103,21 @@ TAXA_PLATAFORMA_PERCENTUAL = Decimal(os.getenv("TAXA_PLATAFORMA_PERCENTUAL", "5"
 _lancamento = os.getenv("TAXA_LANCAMENTO_ATE", "2027-03-31").strip()
 TAXA_LANCAMENTO_ATE: date | None = date.fromisoformat(_lancamento) if _lancamento else None
 # Qual intermediador de pagamento usar. "simulado" = de mentira, para estudar e testar
-# sem conta em lugar nenhum. Depois: "mercadopago" ou "asaas".
+# sem conta em lugar nenhum. "asaas" = o Asaas de verdade (veja abaixo).
 PROVEDOR_PAGAMENTO = os.getenv("PROVEDOR_PAGAMENTO", "simulado")
+
+# ---------- Asaas ----------
+# A chave da API do Asaas (painel do Asaas > Integrações). SECRETA: vai só no .env.
+ASAAS_API_KEY = os.getenv("ASAAS_API_KEY", "")
+# "sandbox" = ambiente de testes (dinheiro de mentira); "producao" = dinheiro de verdade.
+# A chave de um não funciona no outro.
+ASAAS_AMBIENTE = os.getenv("ASAAS_AMBIENTE", "sandbox")
+ASAAS_URL = "https://api.asaas.com/v3" if ASAAS_AMBIENTE == "producao" else "https://api-sandbox.asaas.com/v3"
+# O "token de autenticação" que você inventa ao cadastrar o webhook no painel do Asaas
+# (32 a 255 caracteres, sem espaços). O Asaas manda ele em cada aviso: aviso sem ele é falso.
+ASAAS_WEBHOOK_TOKEN = os.getenv("ASAAS_WEBHOOK_TOKEN", "")
+# Quantos dias o cliente tem para pagar a cobrança
+ASAAS_DIAS_PARA_PAGAR = int(os.getenv("ASAAS_DIAS_PARA_PAGAR", "3"))
 # ---------- Carteira (saque por Pix) ----------
 # O menor saque: cada transferência tem custo no intermediador, e saques de
 # centavos não compensam. Quem tem menos que isso pode sacar tudo de uma vez.
@@ -128,10 +167,17 @@ def problemas_de_producao() -> list[str]:
     problemas = []
     if SECRET_KEY == SECRET_KEY_EXEMPLO or len(SECRET_KEY) < 32:
         problemas.append("SECRET_KEY não configurada (ou curta demais: use 32+ caracteres aleatórios)")
-    if PAGAMENTO_WEBHOOK_SEGREDO == SEGREDO_WEBHOOK_EXEMPLO:
-        problemas.append("PAGAMENTO_WEBHOOK_SEGREDO não configurado")
     if PROVEDOR_PAGAMENTO == "simulado":
         problemas.append("PROVEDOR_PAGAMENTO ainda é o simulado (pagamento de mentira)")
+    if PROVEDOR_PAGAMENTO == "asaas":
+        if not ASAAS_API_KEY:
+            problemas.append("ASAAS_API_KEY não configurada")
+        if ASAAS_AMBIENTE != "producao":
+            problemas.append("ASAAS_AMBIENTE ainda é o sandbox (pagamento de testes)")
+        if len(ASAAS_WEBHOOK_TOKEN) < 32:
+            problemas.append("ASAAS_WEBHOOK_TOKEN não configurado (32+ caracteres)")
+    elif PAGAMENTO_WEBHOOK_SEGREDO == SEGREDO_WEBHOOK_EXEMPLO:
+        problemas.append("PAGAMENTO_WEBHOOK_SEGREDO não configurado")
     if EMAIL_MODO == "terminal":
         problemas.append("EMAIL_MODO ainda é \"terminal\" (os e-mails não sairiam de verdade)")
     if _PROXIES is None:
