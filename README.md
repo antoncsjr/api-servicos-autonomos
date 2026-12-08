@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-303%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-318%20passando-brightgreen)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -89,7 +89,7 @@ stateDiagram-v2
     aceito --> cancelado: cliente
     em_andamento --> aguardando_confirmacao: prestador ("terminei")
     aguardando_confirmacao --> concluido: cliente confirma ou 48h sem resposta
-    aguardando_confirmacao --> em_disputa: cliente contesta com motivo
+    aguardando_confirmacao --> em_disputa: cliente contesta com motivo e fotos
     em_disputa --> concluido: cliente retira a contestação
     em_disputa --> cancelado: prestador devolve o pagamento
     concluido --> [*]
@@ -128,8 +128,11 @@ stateDiagram-v2
 - **Ninguém conclui sozinho:** o prestador avisa que terminou; quem confirma é o cliente.
 - **Prazo de 48 horas:** se o cliente não responder, o pedido é concluído automaticamente
   (o cliente não pode "segurar" o pagamento só sumindo).
-- **Contestação com motivo:** o cliente pode contestar (`POST /pedidos/{id}/contestar`), o pagamento
-  fica retido e a disputa é analisada com as provas registradas: horários de início e fim, motivo e chat.
+- **Contestação com provas:** o cliente pode contestar (`POST /pedidos/{id}/contestar`, formulário
+  multipart) com um motivo bem explicado (mínimo 30 caracteres) e **de 1 a 5 fotos** do problema. O
+  pagamento fica retido e a disputa é analisada com as provas: horários de início e fim, motivo, fotos e chat.
+  As fotos são **privadas** (pasta `privado/`, fora da pasta pública): só o cliente e o prestador do pedido
+  as veem, por uma rota que exige login.
 
 ## Modelo de dados
 
@@ -183,7 +186,8 @@ erDiagram
 | GET | `/pedidos/{id}` | participantes | Detalhes de um pedido |
 | PATCH | `/pedidos/{id}/status` | participantes | Aceitar, recusar, cancelar, "terminei" e confirmar a conclusão |
 | POST | `/pedidos/{id}/iniciar` | prestador do pedido | Inicia o serviço com o código que o cliente passa pessoalmente |
-| POST | `/pedidos/{id}/contestar` | cliente do pedido | Contesta o "terminei" com um motivo (pagamento fica retido) |
+| POST | `/pedidos/{id}/contestar` | cliente do pedido | Contesta o "terminei" com motivo detalhado e 1 a 5 fotos (pagamento fica retido) |
+| GET | `/pedidos/{id}/contestacao/fotos/{foto_id}` | cliente ou prestador do pedido | Uma foto da contestação (privada) |
 | POST | `/pedidos/{id}/pagamento` | cliente do pedido | Cria a cobrança (pedido aceito) e devolve o link de pagamento |
 | GET | `/pagamentos/taxa` | público | Taxa atual do Home In Work |
 | POST | `/pagamentos/webhook/{provedor}` | intermediador | Aviso assinado de pagamento aprovado |

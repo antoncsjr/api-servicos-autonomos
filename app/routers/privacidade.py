@@ -204,6 +204,11 @@ def excluir_minha_conta(
     for pedido in db.scalars(select(models.Pedido).where(models.Pedido.cliente_id == usuario.id)):
         pedido.endereco = "[removido]"
         pedido.observacoes = None
+        # Fotos de contestação mostram o interior da casa: arquivo + registro.
+        # (Só chega aqui com o pedido já resolvido: em disputa, a conta não pode ser excluída.)
+        for foto in list(pedido.fotos_contestacao):
+            arquivos.apagar_imagem_privada(foto.arquivo)
+            db.delete(foto)
 
     # 3. Fotos (podem mostrar a casa ou o rosto de alguém): arquivo + registro
     arquivos.apagar_imagem(usuario.foto_perfil)
