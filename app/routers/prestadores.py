@@ -91,6 +91,8 @@ def perfil_do_prestador(prestador_id: int, db: Session = Depends(get_db)):
         total_avaliacoes=prestador.total_avaliacoes,
         servicos_concluidos=prestador.servicos_concluidos,
         pontos_fortes=contar_pontos_fortes(prestador.id, db),
+        atende_em=[schemas.CidadeUF.model_construct(cidade=a.cidade, uf=a.uf) for a in prestador.areas_atendimento],
+        bairros_atendidos=prestador.bairros_atendidos,
         servicos=[schemas.ServicoNoPerfil.model_validate(s) for s in servicos_ativos],
         ultimas_avaliacoes=[schemas.AvaliacaoResposta.model_validate(a) for a in ultimas_avaliacoes],
     )
@@ -142,3 +144,46 @@ def meus_servicos(
         .where(models.Servico.prestador_id == prestador.id)
         .order_by(models.Servico.criado_em.desc(), models.Servico.id.desc())
     ).all()
+
+
+# ---------- Onde atendo ----------
+def area_de(usuario: models.Usuario) -> schemas.AreaAtendimentoDados:
+    # model_construct: os dados já vêm validados do banco, não precisa conferir no IBGE de novo
+    return schemas.AreaAtendimentoDados.model_construct(
+        cidades=[schemas.CidadeUF.model_construct(cidade=a.cidade, uf=a.uf) for a in usuario.areas_atendimento],
+        bairros_atendidos=usuario.bairros_atendidos,
+    )
+
+
+@router.get("/me/area-atendimento", response_model=schemas.AreaAtendimentoDados, tags=["Minha conta"])
+def minha_area_de_atendimento(usuario: models.Usuario = Depends(get_usuario_atual)):
+    return area_de(usuario)
+
+
+@router.put("/me/area-atendimento", response_model=schemas.AreaAtendimentoDados, tags=["Minha conta"])
+def definir_area_de_atendimento(
+    dados: schemas.AreaAtendimentoDados,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    PUT = SUBSTITUI a lista inteira (o app manda sempre a lista completa).
+    A cidade onde a pessoa mora já conta sozinha: se vier na lista, é ignorada.
+    Cidades repetidas também viram uma só.
+    """
+    # As que já existiam são REAPROVEITADAS: apagar e criar de novo a mesma
+    # cidade no mesmo salvamento bateria na regra "cidade única por pessoa"
+    existentes = {(a.cidade, a.uf): a for a in usuario.areas_atendimento}
+    vistas = {(usuario.cidade, usuario.uf)}
+    novas = []
+    for item in dados.cidades:
+        chave = (item.cidade, item.uf)
+        if chave not in vistas:
+            vistas.add(chave)
+            novas.append(existentes.get(chave) or models.AreaAtendimento(cidade=item.cidade, uf=item.uf))
+    # "delete-orphan": as que saíram da lista são apagadas do banco sozinhas
+    usuario.areas_atendimento = novas
+    usuario.bairros_atendidos = dados.bairros_atendidos
+    db.commit()
+    db.refresh(usuario)
+    return area_de(usuario)

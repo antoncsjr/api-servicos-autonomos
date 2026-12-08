@@ -72,6 +72,29 @@ def para_filtro(cidade: str, uf: str | None) -> str:
     return (uf and nome_oficial(cidade, uf)) or cidade.strip()
 
 
+def filtro_de_regiao(cidade: str | None, uf: str | None):
+    """
+    Condição SQL "este profissional atende nesta região": mora lá OU marcou a
+    cidade em "Onde atendo". Usada na busca e na timeline. None = sem filtro.
+    """
+    from sqlalchemy import and_, exists, or_  # aqui dentro: evita import circular com models
+
+    from app import models
+
+    cidade = (cidade or "").strip()
+    if not cidade and not uf:
+        return None
+    mora, atende = [], [models.AreaAtendimento.usuario_id == models.Usuario.id]
+    if cidade:
+        alvo = para_filtro(cidade, uf)
+        mora.append(models.Usuario.cidade.ilike(alvo))
+        atende.append(models.AreaAtendimento.cidade.ilike(alvo))
+    if uf:
+        mora.append(models.Usuario.uf == uf.upper())
+        atende.append(models.AreaAtendimento.uf == uf.upper())
+    return or_(and_(*mora), exists().where(*atende))
+
+
 def listar(uf: str, busca: str | None = None) -> list[tuple[int, str]]:
     """Cidades do estado, em ordem alfabética. Com busca: só as que contêm o texto."""
     cidades = _carregar().get(uf.upper(), [])
