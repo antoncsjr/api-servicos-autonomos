@@ -17,7 +17,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
-    CheckConstraint, Date, DateTime, Enum, ForeignKey, Numeric, String, Text, UniqueConstraint,
+    CheckConstraint, Date, DateTime, Enum, Float, ForeignKey, Numeric, String, Text, UniqueConstraint,
     false, func, select, true,
 )
 from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
@@ -76,6 +76,12 @@ class Usuario(Base):
     # Onde o profissional atende, em texto livre e curto. Ex.: "Zona Norte e Centro".
     # As CIDADES ficam na tabela areas_atendimento (padronizadas, para a busca achar).
     bairros_atendidos: Mapped[str | None] = mapped_column(String(200))
+    # Localização APROXIMADA (arredondada a ~1 km, veja app/distancia.py) para aparecer
+    # na busca "perto de mim". Só existe se a própria pessoa ativou; nunca aparece em
+    # nenhuma rota pública (o cliente vê só "a 3 km").
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    localizacao_em: Mapped[datetime | None] = mapped_column(DateTime)
     areas_atendimento: Mapped[list["AreaAtendimento"]] = relationship(
         order_by="AreaAtendimento.cidade", cascade="all, delete-orphan",
     )

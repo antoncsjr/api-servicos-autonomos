@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import arquivos, cidades, models, schemas
 from app.database import get_db, sem_acento
+from app.distancia import arredondar, distancia_km
 from app.dependencias import exigir_cadastro_completo, get_usuario_atual
 
 router = APIRouter(tags=["Serviços"])
@@ -62,7 +63,12 @@ def listar_servicos(
     preco_max: Decimal | None = Query(None, ge=0, description="Preço máximo, em reais"),
     nota_minima: float | None = Query(None, ge=1, le=5, description="Só prestadores com média a partir desta"),
     verificados: bool = Query(False, description="true = só profissionais com o selo de verificado"),
-    ordenar: Literal["recentes", "melhor_avaliados", "mais_avaliados", "menor_preco", "maior_preco"] = "recentes",
+    perto_lat: float | None = Query(None, ge=-90, le=90, description="Perto de mim: latitude de quem busca"),
+    perto_lon: float | None = Query(None, ge=-180, le=180, description="Perto de mim: longitude de quem busca"),
+    raio_km: float | None = Query(None, gt=0, le=200, description="Perto de mim: até quantos km"),
+    ordenar: Literal[
+        "recentes", "melhor_avaliados", "mais_avaliados", "menor_preco", "maior_preco", "mais_perto",
+    ] = "recentes",
     limite: int = Query(20, ge=1, le=50, description="Quantos serviços por página"),
     pagina: int = Query(1, ge=1, description="Página 1 = os primeiros"),
     db: Session = Depends(get_db),
@@ -78,7 +84,26 @@ def listar_servicos(
     (título, descrição, categoria ou nome do prestador). Assim dá para achar
     pelo NOME do profissional ("joão") ou pelo serviço ("chuveiro"). Assim "pintura parede"
     acha "Pintura de parede", mas não acha "Pintura de carro".
+
+    Perto de mim (perto_lat + perto_lon + raio_km, sempre os três juntos): só
+    profissionais que ATIVARAM a localização e estão até raio_km de distância.
+    Cada resultado vem com distancia_km. A posição de quem busca NÃO é guardada
+    (nem no registro de acessos, que só tem data, IP e porta).
     """
+    perto = (perto_lat, perto_lon, raio_km)
+    if any(v is not None for v in perto) and None in perto:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Para buscar perto de você, envie perto_lat, perto_lon e raio_km",
+        )
+    busca_por_distancia = raio_km is not None
+    if ordenar == "mais_perto" and not busca_por_distancia:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Para ordenar por distância, ative a busca perto de você",
+        )
+    if busca_por_distancia:
+        # Arredondamos também quem busca: a conta usa a mesma precisão de ~1 km
+        perto_lat, perto_lon = arredondar(perto_lat), arredondar(perto_lon)
+
     consulta = (
         select(models.Servico)
         .join(models.Servico.prestador)
@@ -112,7 +137,15 @@ def listar_servicos(
     if verificados:
         consulta = consulta.where(models.Usuario.verificado_em.is_not(None))
 
-    if ordenar == "menor_preco":
+    # A conta da distância é feita DENTRO do banco (função registrada em database.py),
+    # para o filtro e a ordem funcionarem junto com a paginação
+    distancia = func.distancia_km(models.Usuario.latitude, models.Usuario.longitude, perto_lat, perto_lon)
+    if busca_por_distancia:
+        consulta = consulta.where(models.Usuario.latitude.is_not(None), distancia <= raio_km)
+
+    if ordenar == "mais_perto":
+        consulta = consulta.order_by(distancia.asc(), models.Servico.id.desc())
+    elif ordenar == "menor_preco":
         consulta = consulta.order_by(models.Servico.preco.asc(), models.Servico.id.desc())
     elif ordenar == "maior_preco":
         consulta = consulta.order_by(models.Servico.preco.desc(), models.Servico.id.desc())
@@ -134,7 +167,13 @@ def listar_servicos(
     else:
         consulta = consulta.order_by(models.Servico.criado_em.desc(), models.Servico.id.desc())
     consulta = consulta.limit(limite).offset((pagina - 1) * limite)
-    return db.scalars(consulta).all()
+    servicos = db.scalars(consulta).all()
+    if busca_por_distancia:
+        # Só para a resposta (não é coluna do banco). Arredondado: "a 3,2 km"
+        for servico in servicos:
+            p = servico.prestador
+            servico.distancia_km = round(distancia_km(p.latitude, p.longitude, perto_lat, perto_lon), 1)
+    return servicos
 
 
 @router.get("/servicos/{servico_id}", response_model=schemas.ServicoResposta)
