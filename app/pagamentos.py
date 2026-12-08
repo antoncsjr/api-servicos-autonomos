@@ -31,7 +31,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import config, models
+from app import config, models, notificacoes
 from app.security import agora_utc
 
 CENTAVOS = Decimal("0.01")
@@ -142,9 +142,19 @@ def processar_aviso(db: Session, corpo: bytes, assinatura: str) -> models.Pagame
         provedor_atual().devolver(pagamento)
         pagamento.status = models.StatusPagamento.DEVOLVIDO
         pagamento.devolvido_em = agora_utc()
-    else:
-        pagamento.status = models.StatusPagamento.RETIDO
+        db.commit()
+        return pagamento
+
+    pagamento.status = models.StatusPagamento.RETIDO
     db.commit()
+    # Agora sim o prestador pode ir até o cliente
+    pedido = pagamento.pedido
+    notificacoes.avisar(
+        db, pedido.prestador, "pagamento_confirmado", "Pagamento confirmado!",
+        f"{notificacoes.primeiro_nome(pedido.cliente)} pagou \"{pedido.servico.titulo}\". "
+        "Combine o horário e, ao chegar, peça o código de início.",
+        pedido,
+    )
     return pagamento
 
 

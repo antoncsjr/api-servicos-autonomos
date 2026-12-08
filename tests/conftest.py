@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import arquivos, models
+from app import arquivos, models, notificacoes
 from app.database import Base, get_db
 from app.main import app
 
@@ -26,6 +26,19 @@ SENHA_PADRAO = "senha12345"
 ACEITES_LGPD = {"aceite_termos_e_privacidade": True, "declara_maior_de_18": True}
 # E de cidade, estado e telefone (obrigatórios)
 LOCAL_E_CONTATO = {"cidade": "Recife", "uf": "PE", "telefone": "81999990000"}
+
+
+@pytest.fixture(autouse=True)
+def pushes_enviados(monkeypatch):
+    """
+    autouse: vale para TODOS os testes, sem precisar pedir.
+    Os testes nunca mandam push de verdade (nem acessam a internet): o envio é
+    trocado por uma lista. Quem quiser conferir o que "seria enviado" pede
+    esta fixture e olha a lista.
+    """
+    enviados = []
+    monkeypatch.setattr(notificacoes, "despachar", enviados.extend)
+    return enviados
 
 
 @pytest.fixture

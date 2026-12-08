@@ -390,6 +390,46 @@ class Mensagem(Base):
     autor: Mapped[Usuario] = relationship()
 
 
+class Notificacao(Base):
+    """
+    Um AVISO para alguém: "Novo pedido", "Ana aceitou", "Nova mensagem"...
+
+    Fica guardado aqui (e não só enviado ao celular) por dois motivos:
+    - o app mostra a lista de avisos (o "sininho"), mesmo que o push não chegue;
+    - sem push (ex.: no Expo Go), o app pergunta à API se há avisos novos.
+
+    Privacidade: o texto é curto e NUNCA leva endereço, telefone ou o conteúdo
+    do chat, porque o push passa pelos servidores da Expo e da Apple/Google.
+    """
+    __tablename__ = "notificacoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)  # quem RECEBE
+    # Que tipo de aviso (ex.: "novo_pedido", "mensagem"): o app usa para escolher o ícone
+    tipo: Mapped[str] = mapped_column(String(30))
+    titulo: Mapped[str] = mapped_column(String(80))
+    texto: Mapped[str] = mapped_column(String(200))
+    # Tocar no aviso abre este pedido no app
+    pedido_id: Mapped[int | None] = mapped_column(ForeignKey("pedidos.id"))
+    criada_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    lida_em: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class AparelhoPush(Base):
+    """
+    O "endereço" de push de um celular (Expo push token), para enviar avisos
+    mesmo com o app fechado. Um usuário pode ter vários aparelhos.
+    Sair da conta naquele celular apaga o endereço: ele para de receber.
+    """
+    __tablename__ = "aparelhos_push"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    # unique: o mesmo celular nunca fica ligado a duas contas ao mesmo tempo
+    token: Mapped[str] = mapped_column(String(200), unique=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 # ---------------------------------------------------------------------------
 # Média e total de avaliações do prestador, calculados PELO BANCO.
 #
