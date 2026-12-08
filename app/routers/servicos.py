@@ -9,11 +9,11 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import arquivos, cidades, models, schemas
-from app.database import get_db
+from app.database import get_db, sem_acento
 from app.dependencias import exigir_cadastro_completo, get_usuario_atual
 
 router = APIRouter(tags=["Serviços"])
@@ -39,12 +39,14 @@ def criar_servico(
 
 def contem(coluna, palavra: str):
     """
-    coluna ILIKE '%palavra%': "contém a palavra", sem ligar para maiúsculas.
+    "A coluna contém a palavra", sem ligar para maiúsculas NEM para acentos
+    ("joao" acha "João"; "eletrica" acha "Elétrica"). Veja sem_acento em database.py.
     Escapamos % e _ porque no LIKE eles são "curingas": sem isso, buscar "100%"
     viraria "100 seguido de qualquer coisa".
     """
+    palavra = sem_acento(palavra)
     escapada = palavra.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return coluna.ilike(f"%{escapada}%", escape="\\")
+    return func.sem_acento(coluna).like(f"%{escapada}%", escape="\\")
 
 
 @router.get("/servicos", response_model=list[schemas.ServicoResposta])
@@ -53,6 +55,9 @@ def listar_servicos(
     categoria_id: int | None = None,
     cidade: str | None = None,
     uf: str | None = Query(None, min_length=2, max_length=2, description="Sigla do estado. Ex.: PE"),
+    regiao: Literal["norte", "nordeste", "centro_oeste", "sudeste", "sul"] | None = Query(
+        None, description="Região do Brasil (IBGE): todos os estados dela",
+    ),
     preco_min: Decimal | None = Query(None, ge=0, description="Preço mínimo, em reais"),
     preco_max: Decimal | None = Query(None, ge=0, description="Preço máximo, em reais"),
     nota_minima: float | None = Query(None, ge=1, le=5, description="Só prestadores com média a partir desta"),
@@ -70,7 +75,8 @@ def listar_servicos(
     3... quando a pessoa rola até o fim. Veio MENOS que o limite? Acabou a lista.
 
     Palavras-chave (q): CADA palavra precisa aparecer em algum lugar do serviço
-    (título, descrição, categoria ou nome do prestador). Assim "pintura parede"
+    (título, descrição, categoria ou nome do prestador). Assim dá para achar
+    pelo NOME do profissional ("joão") ou pelo serviço ("chuveiro"). Assim "pintura parede"
     acha "Pintura de parede", mas não acha "Pintura de carro".
     """
     consulta = (
@@ -92,9 +98,9 @@ def listar_servicos(
     if categoria_id is not None:
         consulta = consulta.where(models.Servico.categoria_id == categoria_id)
     # Quem MORA na cidade ou marcou que ATENDE nela (app/cidades.py)
-    regiao = cidades.filtro_de_regiao(cidade, uf)
-    if regiao is not None:
-        consulta = consulta.where(regiao)
+    onde = cidades.filtro_de_regiao(cidade, uf, regiao)
+    if onde is not None:
+        consulta = consulta.where(onde)
     if preco_min is not None:
         consulta = consulta.where(models.Servico.preco >= preco_min)
     if preco_max is not None:

@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-467%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-473%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -29,7 +29,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Cidade, estado e telefone obrigatórios**: o prestador é encontrado pela região e vê de onde vem cada pedido (contas antigas completam o cadastro antes de contratar ou anunciar)
 - **Cidades padronizadas (IBGE)**: a cidade é escolhida na lista oficial dos 5.571 municípios e guardada com o nome oficial ("sao paulo" + SP vira "São Paulo"), então a busca nunca separa a mesma cidade em duas
 - **Notificações**: cada passo do pedido (novo pedido, aceite, pagamento, início, "terminei", conclusão, contestação, mensagem nova) gera um aviso para a OUTRA pessoa, guardado no "sininho" e enviado por push (Expo) aos celulares registrados. O texto nunca leva endereço, telefone ou o conteúdo do chat
-- **Busca** de serviços por palavras, categoria, cidade e estado, com **filtros** (faixa de preço, nota mínima,
+- **Busca** pelo nome do profissional ou pelo serviço (sem ligar para acentos: "joao" acha João), por cidade, estado ou **região do Brasil** (Norte, Nordeste, Centro-Oeste, Sudeste, Sul), com **filtros** (faixa de preço, nota mínima,
   só perfis verificados), **5 ordens** (recentes, melhor avaliados, mais avaliados, menor e maior preço) e
   **paginação** de 20 em 20 (rolagem infinita no app)
 - **Favoritos**: o cliente salva profissionais para chamar de novo
@@ -231,7 +231,7 @@ erDiagram
 | POST | `/auth/trocar-senha` | logado | Troca a senha (pede a atual) e encerra as sessões dos outros aparelhos |
 | GET | `/categorias` | público | Lista as categorias |
 | POST | `/categorias` | logado | Cria uma categoria (se já existir uma parecida, ignorando acentos e maiúsculas, devolve a existente) |
-| GET | `/servicos` | público | Busca serviços (filtros: `q`, `categoria_id`, `cidade`, `uf`, `preco_min`, `preco_max`, `nota_minima`, `verificados`; `ordenar`; `pagina` e `limite`) |
+| GET | `/servicos` | público | Busca serviços (filtros: `q` = nome do profissional ou serviço, sem acento; `categoria_id`, `cidade`, `uf`, `regiao`, `preco_min`, `preco_max`, `nota_minima`, `verificados`; `ordenar`; `pagina` e `limite`) |
 | GET | `/me/favoritos` | logado | Profissionais salvos |
 | PUT | `/me/favoritos/{prestador_id}` | logado | Salva um profissional nos favoritos |
 | DELETE | `/me/favoritos/{prestador_id}` | logado | Tira dos favoritos |
@@ -379,6 +379,7 @@ seed.py             -> popula o banco com dados de teste
 - [x] Testes automáticos no GitHub (CI) a cada push
 - [x] Limite de tentativas, esqueci minha senha e trava de produção
 - [x] Paginação, filtros e ordens na busca; favoritos
+- [x] Busca por nome do profissional e por região do Brasil
 - [x] Região de atendimento (cidades e bairros)
 - [x] Orçamento e agenda do profissional
 - [x] Painel do profissional, resposta às avaliações e fotos no chat
