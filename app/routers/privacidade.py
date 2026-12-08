@@ -21,6 +21,7 @@ from app import arquivos, cidades, config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.routers.pedidos import para_resposta
+from app.routers.agenda import agenda_de
 from app.routers.seguranca import listar_bloqueios
 from app.security import agora_utc, gerar_hash_senha, verificar_senha
 
@@ -177,6 +178,7 @@ def exportar_meus_dados(
             cidades=[schemas.CidadeUF.model_construct(cidade=a.cidade, uf=a.uf) for a in usuario.areas_atendimento],
             bairros_atendidos=usuario.bairros_atendidos,
         ),
+        agenda=agenda_de(db, usuario.id),
         favoritos=[f.prestador for f in db.scalars(
             select(models.Favorito).where(models.Favorito.usuario_id == usuario.id).order_by(models.Favorito.id)
         )],
@@ -274,6 +276,9 @@ def excluir_minha_conta(
     # As DENÚNCIAS ficam (feitas e recebidas): são registro de segurança para
     # proteger outras pessoas (LGPD, art. 7º, IX - legítimo interesse) e aparecem
     # para a equipe já com o nome "Usuário removido".
+    # Agenda: horários e folgas não servem mais
+    db.execute(delete(models.HorarioAtendimento).where(models.HorarioAtendimento.usuario_id == usuario.id))
+    db.execute(delete(models.Folga).where(models.Folga.usuario_id == usuario.id))
     # Favoritos: os que a pessoa salvou e os em que ELA aparecia salva por outros
     db.execute(delete(models.Favorito).where(
         or_(models.Favorito.usuario_id == usuario.id, models.Favorito.prestador_id == usuario.id)
