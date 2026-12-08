@@ -729,6 +729,7 @@ class ExportacaoDados(BaseModel):
     # Denúncias que a PESSOA fez e quem ela bloqueou. As denúncias CONTRA ela não
     # entram: revelariam quem denunciou e o colocariam em risco (segurança de terceiros).
     denuncias_feitas: list["DenunciaFeita"] = []
+    favoritos: list[PrestadorResumo] = []
     bloqueios: list["BloqueioResposta"] = []
     sessoes_ativas: int
 

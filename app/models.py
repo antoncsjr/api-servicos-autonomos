@@ -528,6 +528,19 @@ class Denuncia(Base):
     denunciado: Mapped[Usuario] = relationship(foreign_keys=[denunciado_id])
 
 
+class Favorito(Base):
+    """O cliente "salva" um profissional de que gostou, para chamar de novo depois."""
+    __tablename__ = "favoritos"
+    __table_args__ = (UniqueConstraint("usuario_id", "prestador_id", name="favorito_unico"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    prestador_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    prestador: Mapped[Usuario] = relationship(foreign_keys=[prestador_id])
+
+
 class Bloqueio(Base):
     """
     "Não quero mais contato com esta pessoa." Vale para os DOIS lados: nenhum
