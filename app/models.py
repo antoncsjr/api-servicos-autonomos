@@ -625,26 +625,40 @@ class AreaAtendimento(Base):
 
 class HorarioAtendimento(Base):
     """
-    O HORÁRIO do profissional, igual em todos os dias que ele marcou no calendário.
-    Pode ter mais de uma faixa (8h-12h e 13h-18h, com almoço no meio).
-    Horas inteiras: o cliente escolhe "às 9h", "às 10h"... (como no app).
+    O horário PADRÃO do profissional (um por pessoa): é o que o app já sugere
+    quando ele marca um dia novo no calendário. Cada dia pode ter o seu
+    horário próprio (veja DiaAtendimento).
+    Ter esta linha = a agenda está LIGADA (sem ela, o cliente escolhe qualquer hora).
+
+    Horários em MINUTOS desde a meia-noite: 8h30 = 510, 18h = 1080.
+    Assim dá para trabalhar com minutos sem guardar hora e minuto separados.
     """
     __tablename__ = "horarios_atendimento"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
-    hora_inicio: Mapped[int] = mapped_column()  # 8 = a partir das 8h
-    hora_fim: Mapped[int] = mapped_column()  # 12 = o último horário é 11h (termina às 12h)
+    inicio_min: Mapped[int] = mapped_column()
+    fim_min: Mapped[int] = mapped_column()
+    # Pausa (ex.: almoço). As duas vazias = sem pausa
+    pausa_inicio_min: Mapped[int | None] = mapped_column()
+    pausa_fim_min: Mapped[int | None] = mapped_column()
 
 
 class DiaAtendimento(Base):
-    """Um dia que o profissional marcou no calendário: "neste dia eu atendo"."""
+    """
+    Um dia que o profissional marcou no calendário, com o horário DAQUELE dia
+    (ex.: segunda das 8h às 17h30; sábado só das 8h às 12h). Minutos desde a meia-noite.
+    """
     __tablename__ = "dias_atendimento"
     __table_args__ = (UniqueConstraint("usuario_id", "data", name="dia_atendimento_unico"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
     data: Mapped[date] = mapped_column(Date)
+    inicio_min: Mapped[int] = mapped_column()
+    fim_min: Mapped[int] = mapped_column()
+    pausa_inicio_min: Mapped[int | None] = mapped_column()
+    pausa_fim_min: Mapped[int | None] = mapped_column()
 
 
 class VisitaPerfil(Base):

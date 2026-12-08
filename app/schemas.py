@@ -633,44 +633,64 @@ MAXIMO_CIDADES_ATENDIDAS = 30
 
 
 # ---------- Agenda ----------
-class FaixaAgenda(BaseModel):
-    """Ex.: {"inicio": 8, "fim": 12} = das 8h às 12h (vale para todos os dias marcados)."""
+# Os horários andam de 5 em 5 minutos (8h00, 8h05...): minuto "quebrado"
+# como 8h07 não tem uso numa agenda e só complica a escolha do cliente
+PASSO_MINUTOS = 5
+
+
+class HorarioDoDia(BaseModel):
+    """
+    Ex.: {"inicio": 480, "fim": 1050, "pausa_inicio": 720, "pausa_fim": 780}
+    = das 8h às 17h30, com pausa das 12h às 13h. MINUTOS desde a meia-noite.
+    """
     model_config = ConfigDict(from_attributes=True)
-    inicio: int = Field(ge=0, le=23, validation_alias=AliasChoices("inicio", "hora_inicio"))
-    fim: int = Field(ge=1, le=24, validation_alias=AliasChoices("fim", "hora_fim"))
+    inicio: int = Field(ge=0, le=1435, validation_alias=AliasChoices("inicio", "inicio_min"))
+    fim: int = Field(ge=5, le=1440, validation_alias=AliasChoices("fim", "fim_min"))
+    pausa_inicio: int | None = Field(None, validation_alias=AliasChoices("pausa_inicio", "pausa_inicio_min"))
+    pausa_fim: int | None = Field(None, validation_alias=AliasChoices("pausa_fim", "pausa_fim_min"))
 
     @model_validator(mode="after")
-    def _fim_depois_do_inicio(self):
+    def _horario_coerente(self):
+        minutos = [m for m in (self.inicio, self.fim, self.pausa_inicio, self.pausa_fim) if m is not None]
+        if any(m % PASSO_MINUTOS for m in minutos):
+            raise ValueError(f"Use horários de {PASSO_MINUTOS} em {PASSO_MINUTOS} minutos")
         if self.fim <= self.inicio:
             raise ValueError("O horário final precisa ser depois do inicial")
+        if (self.pausa_inicio is None) != (self.pausa_fim is None):
+            raise ValueError("Informe o começo e o fim da pausa")
+        if self.pausa_inicio is not None and not (self.inicio < self.pausa_inicio < self.pausa_fim < self.fim):
+            raise ValueError("A pausa precisa ficar dentro do horário de atendimento")
         return self
+
+
+class DiaDaAgenda(HorarioDoDia):
+    """Um dia marcado no calendário, com o horário daquele dia."""
+    data: date
 
 
 class AgendaDados(BaseModel):
     """
     A agenda é um CALENDÁRIO: o profissional marca os dias em que vai atender
-    ("dias") e diz o horário uma vez só ("faixas"), que vale para todos eles.
-    Faixas vazias = agenda desligada (o cliente escolhe qualquer horário).
+    e cada dia tem o seu horário. "padrao" é o horário que o app sugere ao
+    marcar um dia novo. Sem "padrao" = agenda desligada (qualquer horário vale).
     """
-    faixas: list[FaixaAgenda] = Field(default=[], max_length=4)
-    dias: list[date] = Field(default=[], max_length=200, description="Dias em que atende")
+    padrao: HorarioDoDia | None = None
+    dias: list[DiaDaAgenda] = Field(default=[], max_length=200, description="Dias em que atende")
 
     @model_validator(mode="after")
-    def _sem_sobrepor(self):
-        # Duas faixas não podem se cruzar (ex.: 8-12 e 10-14)
-        self.faixas.sort(key=lambda f: f.inicio)
-        for antes, depois in zip(self.faixas, self.faixas[1:]):
-            if depois.inicio < antes.fim:
-                raise ValueError("Duas faixas de horário estão se cruzando")
-        self.dias = sorted(set(self.dias))
-        if self.dias and not self.faixas:
+    def _coerente(self):
+        datas = [d.data for d in self.dias]
+        if len(datas) != len(set(datas)):
+            raise ValueError("O mesmo dia apareceu duas vezes")
+        self.dias.sort(key=lambda d: d.data)
+        if self.dias and self.padrao is None:
             raise ValueError("Escolha o horário de atendimento")
         return self
 
 
 class DiaLivre(BaseModel):
     data: date
-    horas: list[int]
+    horarios: list[str]  # ["08:00", "08:30", ...]: os começos livres daquele dia
 
 
 class HorariosLivres(BaseModel):
