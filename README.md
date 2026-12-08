@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-473%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-482%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -32,6 +32,9 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Busca** pelo nome do profissional ou pelo serviço (sem ligar para acentos: "joao" acha João), por cidade, estado ou **região do Brasil** (Norte, Nordeste, Centro-Oeste, Sudeste, Sul), com **filtros** (faixa de preço, nota mínima,
   só perfis verificados), **5 ordens** (recentes, melhor avaliados, mais avaliados, menor e maior preço) e
   **paginação** de 20 em 20 (rolagem infinita no app)
+- **Perto de mim**: busca até 5, 10, 20 ou 50 km, com a distância em cada resultado e a ordem "mais perto". O
+  profissional aparece só se ATIVAR a localização, guardada arredondada a ~1 km (nunca o endereço); a posição de
+  quem busca não é guardada
 - **Favoritos**: o cliente salva profissionais para chamar de novo
 - **Região de atendimento**: além da cidade onde mora, o profissional marca até 10 cidades e os bairros onde
   atende, e aparece na busca de todas elas
@@ -231,12 +234,15 @@ erDiagram
 | POST | `/auth/trocar-senha` | logado | Troca a senha (pede a atual) e encerra as sessões dos outros aparelhos |
 | GET | `/categorias` | público | Lista as categorias |
 | POST | `/categorias` | logado | Cria uma categoria (se já existir uma parecida, ignorando acentos e maiúsculas, devolve a existente) |
-| GET | `/servicos` | público | Busca serviços (filtros: `q` = nome do profissional ou serviço, sem acento; `categoria_id`, `cidade`, `uf`, `regiao`, `preco_min`, `preco_max`, `nota_minima`, `verificados`; `ordenar`; `pagina` e `limite`) |
+| GET | `/servicos` | público | Busca serviços (filtros: `q` = nome do profissional ou serviço, sem acento; `categoria_id`, `cidade`, `uf`, `regiao`, `preco_min`, `preco_max`, `nota_minima`, `verificados`; perto de mim: `perto_lat` + `perto_lon` + `raio_km`; `ordenar` (inclusive `mais_perto`); `pagina` e `limite`) |
 | GET | `/me/favoritos` | logado | Profissionais salvos |
 | PUT | `/me/favoritos/{prestador_id}` | logado | Salva um profissional nos favoritos |
 | DELETE | `/me/favoritos/{prestador_id}` | logado | Tira dos favoritos |
 | GET | `/me/area-atendimento` | logado | Cidades extras e bairros onde atendo |
 | PUT | `/me/area-atendimento` | logado | Define as cidades (até 10, lista do IBGE) e os bairros |
+| GET | `/me/localizacao` | logado | Minha localização aproximada (busca por distância) |
+| PUT | `/me/localizacao` | logado | Ativa ou atualiza: guardada arredondada a ~1 km |
+| DELETE | `/me/localizacao` | logado | Desativa e apaga a localização |
 | GET | `/me/agenda` | logado | Meus dias, horários e folgas |
 | PUT | `/me/agenda` | logado | Define a agenda (faixas sem sobreposição) e as folgas |
 | GET | `/prestadores/{id}/horarios-livres` | público | Horários livres nos próximos 14 dias |
@@ -399,7 +405,7 @@ seed.py             -> popula o banco com dados de teste
 
 - [ ] Fotos de celular: suporte a HEIC e compressão automática
 - [x] Paginação das listas (rolagem infinita)
-- [ ] Busca por localização via GPS (prestadores perto de mim), com consentimento específico
+- [x] Busca por distância (perto de mim, até X km), com localização aproximada (~1 km) que o profissional liga e desliga
 - [ ] PostgreSQL + deploy em nuvem com HTTPS (API acessível pelo celular)
 - [x] App mobile (React Native com Expo), com modo escuro e rótulos para leitor de tela — Lei nº 13.146/2015
 - [x] Notificações push (novo pedido, pedido aceito...)
