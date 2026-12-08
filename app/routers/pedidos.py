@@ -199,9 +199,12 @@ def listar_meus_pedidos(
     como_prestador = models.Pedido.prestador_id == usuario.id
     if historico:
         desde = agora_utc() - timedelta(days=config.DIAS_NO_HISTORICO)
+        # Os que a pessoa excluiu do Histórico não voltam mais
         consulta = select(models.Pedido).where(or_(
-            como_cliente & (models.Pedido.arquivado_cliente_em >= desde),
-            como_prestador & (models.Pedido.arquivado_prestador_em >= desde),
+            como_cliente & (models.Pedido.arquivado_cliente_em >= desde)
+            & models.Pedido.excluido_cliente_em.is_(None),
+            como_prestador & (models.Pedido.arquivado_prestador_em >= desde)
+            & models.Pedido.excluido_prestador_em.is_(None),
         ))
     else:
         consulta = select(models.Pedido).where(or_(
@@ -249,6 +252,31 @@ def arquivar_pedido(
     return para_resposta(pedido, usuario)
 
 
+@router.delete("/{pedido_id}/historico", status_code=status.HTTP_204_NO_CONTENT)
+def excluir_do_historico(
+    pedido_id: int,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    "Excluir" no Histórico: o pedido some do app DESTA pessoa na hora, sem
+    esperar os DIAS_NO_HISTORICO dias. O outro lado não é afetado, e o registro
+    continua guardado no servidor (pagamento, avaliação e disputa são provas).
+    Só vale para pedido que já está no Histórico (tirado da lista antes).
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)
+    sou_cliente = usuario.id == pedido.cliente_id
+    arquivado = pedido.arquivado_cliente_em if sou_cliente else pedido.arquivado_prestador_em
+    if arquivado is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Só dá para excluir um pedido que está no Histórico.")
+    agora = agora_utc()
+    if sou_cliente:
+        pedido.excluido_cliente_em = pedido.excluido_cliente_em or agora
+    else:
+        pedido.excluido_prestador_em = pedido.excluido_prestador_em or agora
+    db.commit()
+
+
 @router.post("/{pedido_id}/desarquivar", response_model=schemas.PedidoResposta)
 def desarquivar_pedido(
     pedido_id: int,
@@ -257,6 +285,9 @@ def desarquivar_pedido(
 ):
     """Tirou da lista sem querer: devolve o pedido para a lista normal."""
     pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)
+    excluido = pedido.excluido_cliente_em if usuario.id == pedido.cliente_id else pedido.excluido_prestador_em
+    if excluido is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Este pedido foi excluído do seu Histórico.")
     if usuario.id == pedido.cliente_id:
         pedido.arquivado_cliente_em = None
     else:
