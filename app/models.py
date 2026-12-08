@@ -60,6 +60,10 @@ class Usuario(Base):
     # apagados, mas a linha continua existindo para não quebrar o histórico
     # (pedidos e avaliações de OUTRAS pessoas apontam para ela).
     anonimizado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # Equipe do Home In Work (ex.: quem julga as disputas). NUNCA dá para virar
+    # administrador pela API: só por um comando rodado no servidor
+    # (python -m app.equipe promover <email>). Assim ninguém se "autopromove".
+    eh_admin: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     # Lista de serviços desse usuário (só faz sentido para prestadores)
     servicos: Mapped[list["Servico"]] = relationship(
@@ -238,6 +242,13 @@ class Pedido(Base):
     # O outro lado: a resposta (defesa) do prestador à contestação, com data e hora
     resposta_contestacao: Mapped[str | None] = mapped_column(Text)
     respondido_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # Sem acordo, a EQUIPE decide a disputa: "liberar" (o pagamento vai para o
+    # prestador) ou "devolver" (volta para o cliente). Sempre com justificativa,
+    # e fica registrado quem decidiu e quando: a decisão precisa ser explicável.
+    decisao_disputa: Mapped[str | None] = mapped_column(String(10))
+    justificativa_decisao: Mapped[str | None] = mapped_column(Text)
+    decidido_em: Mapped[datetime | None] = mapped_column(DateTime)
+    decidido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     concluido_em: Mapped[datetime | None] = mapped_column(DateTime)
     # True = concluído porque o cliente não respondeu no prazo
     concluido_automaticamente: Mapped[bool] = mapped_column(default=False, server_default=false())

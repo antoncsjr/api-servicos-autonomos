@@ -54,7 +54,12 @@ def informacoes_de_privacidade():
             "avaliacoes": "Ajudar outros clientes a escolher. Exibidas apenas com o seu nome.",
             "mensagens_do_chat": (
                 "Combinar o serviço. Visíveis só para o cliente e o prestador do pedido. "
-                "Ao excluir a conta, o texto das suas mensagens é apagado."
+                "Se houver uma disputa sem acordo, a equipe do Home In Work lê a conversa daquele pedido "
+                "para decidir. Ao excluir a conta, o texto das suas mensagens é apagado."
+            ),
+            "contestacoes": (
+                "Motivo, resposta e fotos de uma contestação: provas para resolver a disputa. Visíveis para o "
+                "cliente e o prestador do pedido e, se não houver acordo, para a equipe que decide o caso."
             ),
             "avisos_e_celular": (
                 "Avisar você sobre seus pedidos (novo pedido, aceite, pagamento, mensagem nova). "
@@ -198,6 +203,7 @@ def excluir_minha_conta(
     usuario.cidade = None
     usuario.uf = None
     usuario.bio = None
+    usuario.eh_admin = False  # conta excluída não continua na equipe
     usuario.anonimizado_em = agora_utc()
 
     # 2. Endereços e observações dos pedidos que a pessoa fez como cliente
