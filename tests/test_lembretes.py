@@ -1,22 +1,24 @@
 """
-Lembretes de horário: na véspera e 1 hora antes, para o cliente E o
-profissional. Os testes chamam enviar_lembretes() com um "agora" fixo
-(o relógio de verdade fica desligado nos testes, veja conftest.py).
+O relógio da API: lembretes de horário (véspera e 1 hora antes, para o cliente
+E o profissional), conclusão pelo prazo com aviso, e o lembrete de avaliar.
+Os testes chamam as funções direto, com um "agora" fixo (o relógio de verdade
+fica desligado nos testes, veja conftest.py).
 """
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
 from app import models
-from app.lembretes import dia_falado, enviar_lembretes, hora_curta
-from tests.conftest import aceitar_e_pagar, mudar_status
+from app.lembretes import dia_falado, enviar_lembretes, enviar_lembretes_de_avaliar, hora_curta, rodar_uma_vez
+from app.security import agora_utc
+from tests.conftest import aceitar_e_pagar, levar_ate_em_andamento, mudar_status
 from tests.test_combinar_horario import DEPOIS_DE_AMANHA_8H, propor, responder
 
 
-def lembretes(db):
+def lembretes(db, tipo="lembrete_horario"):
     db.expire_all()  # o que a API gravou por outra sessão
     return db.scalars(
-        select(models.Notificacao).where(models.Notificacao.tipo == "lembrete_horario")
+        select(models.Notificacao).where(models.Notificacao.tipo == tipo)
         .order_by(models.Notificacao.id)
     ).all()
 
@@ -146,3 +148,84 @@ def test_novo_horario_ganha_lembretes_novos(client, pedido, prestador_logado, cl
     assert enviar_lembretes(db, agora=novo - timedelta(hours=20)) == 1
     assert len(lembretes(db)) == 4
     assert "8h" in lembretes(db)[-1].titulo
+
+
+# ---------- Prazo de confirmação: o relógio conclui e avisa ----------
+def vencer_prazo(client, db, pedido_id, headers_prestador, headers_cliente):
+    """Leva até "aguardando confirmação" e põe o prazo no passado."""
+    levar_ate_em_andamento(client, pedido_id, headers_prestador, headers_cliente)
+    mudar_status(client, pedido_id, "aguardando_confirmacao", headers_prestador)
+    registro = db.get(models.Pedido, pedido_id)
+    registro.prazo_confirmacao = agora_utc() - timedelta(minutes=1)
+    db.commit()
+
+
+def test_relogio_conclui_o_prazo_vencido_e_avisa_os_dois(client, pedido, prestador_logado, cliente_logado, db):
+    joao, headers_prestador = prestador_logado
+    ana, headers_cliente = cliente_logado
+    vencer_prazo(client, db, pedido["id"], headers_prestador, headers_cliente)
+
+    # Ninguém abriu o app: só o relógio passou
+    rodar_uma_vez(db)
+    db.expire_all()
+    registro = db.get(models.Pedido, pedido["id"])
+    assert registro.status == models.StatusPedido.CONCLUIDO and registro.concluido_automaticamente
+    assert registro.pagamento.status == models.StatusPagamento.LIBERADO  # o dinheiro segue o caminho
+
+    avisos = {a.usuario_id: a for a in lembretes(db, "pedido_concluido")}
+    assert set(avisos) == {joao["id"], ana["id"]}
+    assert "prazo" in avisos[joao["id"]].texto and "avalie" in avisos[ana["id"]].texto
+
+    # Outra volta do relógio (ou alguém abrindo o pedido): não avisa de novo
+    rodar_uma_vez(db)
+    client.get(f"/pedidos/{pedido['id']}", headers=headers_cliente)
+    assert len(lembretes(db, "pedido_concluido")) == 2
+
+
+def test_abrir_o_pedido_tambem_conclui_e_avisa(client, pedido, prestador_logado, cliente_logado, db):
+    """Com o relógio desligado, a rota continua garantindo o prazo (e agora avisa)."""
+    _, headers_prestador = prestador_logado
+    _, headers_cliente = cliente_logado
+    vencer_prazo(client, db, pedido["id"], headers_prestador, headers_cliente)
+    assert client.get(f"/pedidos/{pedido['id']}", headers=headers_prestador).json()["status"] == "concluido"
+    assert len(lembretes(db, "pedido_concluido")) == 2
+
+
+# ---------- Lembrete de avaliar ----------
+def concluido_ha(db, pedido_id, tempo):
+    registro = db.get(models.Pedido, pedido_id)
+    registro.concluido_em = agora_utc() - tempo
+    db.commit()
+
+
+def test_lembra_de_avaliar_um_dia_depois_uma_vez_so(client, pedido_concluido, prestador_logado, cliente_logado, db):
+    ana, _ = cliente_logado
+    # Logo depois de concluir: ainda não (dá tempo de avaliar sozinho)
+    assert enviar_lembretes_de_avaliar(db) == 0
+    concluido_ha(db, pedido_concluido["id"], timedelta(days=1, minutes=1))
+    assert enviar_lembretes_de_avaliar(db) == 1
+    [aviso] = lembretes(db, "lembrete_avaliar")
+    assert aviso.usuario_id == ana["id"] and aviso.pedido_id == pedido_concluido["id"]
+    assert "Instalação de chuveiro" in aviso.texto and "R$" not in aviso.texto
+    assert enviar_lembretes_de_avaliar(db) == 0  # uma vez só
+
+
+def test_nao_lembra_quem_ja_avaliou(client, pedido_concluido, cliente_logado, db):
+    resposta = client.post(
+        f"/pedidos/{pedido_concluido['id']}/avaliacao", headers=cliente_logado[1],
+        json={"nota": 5, "comentario": "", "pontos_fortes": []},
+    )
+    assert resposta.status_code == 201, resposta.text
+    concluido_ha(db, pedido_concluido["id"], timedelta(days=2))
+    assert enviar_lembretes_de_avaliar(db) == 0
+
+
+def test_nao_lembra_servico_antigo_nem_tirado_da_lista(client, pedido_concluido, cliente_logado, db):
+    concluido_ha(db, pedido_concluido["id"], timedelta(days=8))
+    assert enviar_lembretes_de_avaliar(db) == 0
+
+    concluido_ha(db, pedido_concluido["id"], timedelta(days=2))
+    registro = db.get(models.Pedido, pedido_concluido["id"])
+    registro.arquivado_cliente_em = agora_utc()
+    db.commit()
+    assert enviar_lembretes_de_avaliar(db) == 0
