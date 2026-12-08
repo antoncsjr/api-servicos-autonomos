@@ -139,3 +139,50 @@ def test_quem_nao_participa_nao_arquiva(client, pedido_concluido, criar_usuario,
     criar_usuario("outro", email="outro@teste.com")
     headers = login("outro@teste.com")
     assert client.post(f"/pedidos/{pedido_concluido['id']}/arquivar", headers=headers).status_code == 404
+
+
+# ---------- Excluir do Histórico (sem esperar os 14 dias) ----------
+def test_excluir_do_historico_some_na_hora_so_para_quem_excluiu(
+    client, db, pedido, prestador_logado, cliente_logado,
+):
+    _, headers_prestador = prestador_logado
+    _, headers_cliente = cliente_logado
+    mudar_status(client, pedido["id"], "cancelado", headers_cliente)
+    client.post(f"/pedidos/{pedido['id']}/arquivar", headers=headers_cliente)
+    client.post(f"/pedidos/{pedido['id']}/arquivar", headers=headers_prestador)
+
+    assert client.delete(f"/pedidos/{pedido['id']}/historico", headers=headers_cliente).status_code == 204
+
+    # Cliente: sumiu do Histórico (e não volta para a lista)
+    assert ids(client.get("/pedidos?historico=true", headers=headers_cliente)) == []
+    assert ids(client.get("/pedidos", headers=headers_cliente)) == []
+    # Prestador: continua no Histórico dele
+    assert ids(client.get("/pedidos?historico=true", headers=headers_prestador)) == [pedido["id"]]
+    # O registro continua guardado no servidor (é prova para os dois lados)
+    assert db.get(models.Pedido, pedido["id"]) is not None
+
+
+def test_so_exclui_o_que_esta_no_historico(client, pedido, cliente_logado):
+    _, headers_cliente = cliente_logado
+    mudar_status(client, pedido["id"], "cancelado", headers_cliente)
+    # Ainda na lista normal: primeiro precisa ir para o Histórico
+    resposta = client.delete(f"/pedidos/{pedido['id']}/historico", headers=headers_cliente)
+    assert resposta.status_code == 409
+    assert ids(client.get("/pedidos", headers=headers_cliente)) == [pedido["id"]]
+
+
+def test_excluido_nao_volta_para_a_lista(client, pedido, cliente_logado):
+    _, headers_cliente = cliente_logado
+    mudar_status(client, pedido["id"], "cancelado", headers_cliente)
+    client.post(f"/pedidos/{pedido['id']}/arquivar", headers=headers_cliente)
+    client.delete(f"/pedidos/{pedido['id']}/historico", headers=headers_cliente)
+
+    assert client.post(f"/pedidos/{pedido['id']}/desarquivar", headers=headers_cliente).status_code == 409
+    assert ids(client.get("/pedidos", headers=headers_cliente)) == []
+
+
+def test_quem_nao_participa_nao_exclui(client, pedido_concluido, criar_usuario, login):
+    criar_usuario("cliente", email="bia@teste.com")
+    resposta = client.delete(f"/pedidos/{pedido_concluido['id']}/historico", headers=login("bia@teste.com"))
+    assert resposta.status_code == 404
+

@@ -370,6 +370,10 @@ class Pedido(Base):
     # da lista dele não mexe na lista do prestador, e vice-versa.
     arquivado_cliente_em: Mapped[datetime | None] = mapped_column(DateTime)
     arquivado_prestador_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # "Excluir" no Histórico (sem esperar os 14 dias): some do app só para quem
+    # excluiu. O registro fica no servidor: é prova para os dois lados.
+    excluido_cliente_em: Mapped[datetime | None] = mapped_column(DateTime)
+    excluido_prestador_em: Mapped[datetime | None] = mapped_column(DateTime)
 
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
