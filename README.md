@@ -10,6 +10,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
 ![Testes](https://img.shields.io/badge/testes-368%20passando-brightgreen)
+[![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
@@ -277,6 +278,10 @@ pytest -v
 Cada teste roda com um banco novo em memória, isolado dos outros e do banco de desenvolvimento.
 Os testes também conferem se as migrations estão em dia com os models.
 
+**No GitHub (CI):** a cada push na `main` (e em todo pull request), o GitHub Actions instala a API num
+Linux limpo e roda todos os testes (`.github/workflows/testes.yml`). O resultado aparece na aba **Actions**
+e no selo "CI" do topo deste README: ✅ passou, ❌ algo quebrou.
+
 ## Estrutura do projeto
 
 ```
@@ -313,6 +318,7 @@ seed.py             -> popula o banco com dados de teste
 - [x] Perfil completo do prestador, foto de perfil e gestão dos próprios serviços e fotos
 - [x] Contestação com provas dos dois lados e decisão da equipe quando não há acordo
 - [x] Denunciar e bloquear usuários
+- [x] Testes automáticos no GitHub (CI) a cada push
 
 **Conformidade legal (prioridade):**
 
