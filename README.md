@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-606%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-610%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -307,8 +307,9 @@ erDiagram
 | GET | `/pedidos` | logado | Lista os pedidos feitos (cliente) ou recebidos (prestador) |
 | GET | `/pedidos/{id}` | participantes | Detalhes de um pedido |
 | PATCH | `/pedidos/{id}/status` | participantes | Aceitar, recusar, cancelar, "terminei" e confirmar a conclusão |
-| POST | `/pedidos/{id}/arquivar` | participantes | "Tirar da lista": pedido terminado vai para o Histórico de quem tirou (14 dias no app; o registro fica guardado) |
+| POST | `/pedidos/{id}/arquivar` | participantes | Arquivar (no app, deslizando o cartão): pedido terminado vai para o Histórico de quem tirou (14 dias no app; o registro fica guardado) |
 | POST | `/pedidos/{id}/desarquivar` | participantes | Devolve o pedido do Histórico para a lista |
+| DELETE | `/pedidos/{id}/historico` | participantes | "Excluir" no Histórico: some do app de quem excluiu na hora, sem esperar os 14 dias (o registro fica guardado) |
 | GET | `/pedidos?historico=true` | logado | O Histórico: pedidos tirados da lista nos últimos 14 dias |
 | POST | `/pedidos/{id}/iniciar` | prestador do pedido | Inicia o serviço com o código que o cliente passa pessoalmente |
 | POST | `/pedidos/{id}/contestar` | cliente do pedido | Contesta o "terminei" com motivo detalhado e 1 a 5 fotos (pagamento fica retido) |
