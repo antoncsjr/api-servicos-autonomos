@@ -488,6 +488,22 @@ class PagamentoResumo(BaseModel):
     devolvido_em: datetime | None
 
 
+class PagamentoCriar(BaseModel):
+    """
+    Corpo (opcional) do "quero pagar". O CPF só é pedido quando o intermediador
+    exige (o Asaas exige no primeiro pagamento). Ele vai direto para o
+    intermediador: a API não guarda o CPF.
+    """
+    cpf: str | None = None
+
+    @field_validator("cpf")
+    @classmethod
+    def cpf_valido(cls, valor: str | None) -> str | None:
+        if valor is None or not valor.strip():
+            return None
+        return normalizar_chave("cpf", valor)
+
+
 class CobrancaResposta(BaseModel):
     """Resposta do "quero pagar": o link onde o cliente paga e o pedido atualizado."""
     link_pagamento: str

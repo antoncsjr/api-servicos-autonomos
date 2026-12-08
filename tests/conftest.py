@@ -9,9 +9,13 @@ REGRA DE OURO: cada teste começa do zero e não depende de outro.
 Por isso cada teste ganha um banco NOVO, vazio, em memória, que some no final.
 Seu banco de verdade (servicos.db) nunca é tocado pelos testes.
 """
+import os
 from datetime import datetime, timedelta
 
-import pytest
+# Antes de importar a API: os testes NUNCA leem o seu .env (nem a chave do Asaas)
+os.environ["HOMEINWORK_SEM_ENV"] = "1"
+
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
