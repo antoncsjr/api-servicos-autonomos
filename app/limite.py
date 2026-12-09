@@ -43,6 +43,10 @@ CODIGO_EMAIL_POR_USUARIO = (5, 15 * 60)  # chutes do código de confirmação de
 TROCA_EMAIL_SENHA_POR_USUARIO = (5, 15 * 60)  # senhas erradas ao pedir troca de e-mail
 CHAMADO_POR_USUARIO = (5, 24 * 60 * 60)  # mensagens à equipe por dia ("Fale com a gente")
 CHAMADO_POR_IP = (5, 60 * 60)  # sem login: por hora, do mesmo lugar (evita spam)
+# Página "excluir conta" (sem login): cada pedido manda um e-mail, então tem limite
+# por lugar (contra robôs) e por e-mail (para ninguém encher a caixa de outra pessoa)
+EXCLUSAO_WEB_POR_IP = (5, 60 * 60)
+EXCLUSAO_WEB_POR_EMAIL = (3, 24 * 60 * 60)
 
 # A janela mais longa de todas as regras: tentativa mais velha que isto não serve para nada
 JANELA_MAIS_LONGA = timedelta(days=1)

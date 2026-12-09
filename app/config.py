@@ -54,6 +54,8 @@ MINUTOS_VALIDADE_CODIGO_SENHA = 15
 TENTATIVAS_CODIGO_SENHA = 5  # errou 5 vezes: o código morre e é preciso pedir outro
 # Código para confirmar um e-mail (cadastro ou troca de e-mail)
 MINUTOS_VALIDADE_CODIGO_EMAIL = 30
+# Link de exclusão de conta mandado pela página da web (/conta/excluir)
+MINUTOS_VALIDADE_LINK_EXCLUSAO = 30
 # Como o e-mail sai: "terminal" = só aparece no terminal da API (para estudar, sem
 # conta em serviço de e-mail). Antes de lançar: um serviço como Resend ou Amazon SES.
 EMAIL_MODO = os.getenv("EMAIL_MODO", "terminal")

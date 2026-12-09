@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-688%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-704%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -63,6 +63,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Fotos no pedido**: o cliente pode mandar até 3 fotos do problema (ao pedir ou enquanto o pedido está pendente/aceito). São privadas: só o cliente e o profissional do pedido veem, e somem quando o cliente apaga a conta
 - **Preferências de avisos**: cada pessoa escolhe se o celular toca para mensagens do chat, lembretes e respostas às avaliações. Desligar só tira o push (o aviso fica no sininho); avisos de pedido, pagamento e segurança da conta chegam sempre
 - **Página pública do perfil** (`/p/{id}`): o link que o app compartilha abre uma página com nome, cidade, nota e serviços (nunca contato), com prévia no WhatsApp e o botão "Abrir no app". Sem nenhum script, e tudo o que a pessoa digitou é escapado (contra XSS)
+- **Páginas que as lojas pedem** (sem login, sem nenhum script): `/termos`, `/politica-de-privacidade` e `/conta/excluir`, para pedir a exclusão da conta sem o app (exigência da Google Play). A exclusão pela web manda um link ao e-mail da conta (só o hash fica no banco, vale 30 minutos e uma vez só) e só exclui depois que a pessoa aperta o botão: abrir o link não basta, porque programas de e-mail abrem links sozinhos. A resposta é a mesma com ou sem conta, para ninguém descobrir quem está cadastrado. Os textos dos termos ficam em `app/textos_legais.py`, a mesma fonte que o app usa
 - **Desistências no perfil**: o perfil público mostra quantos pedidos o profissional aceitou e depois cancelou nos últimos 12 meses (recusar um pedido novo não conta)
 - **Disputas resolvidas pela equipe**: sem acordo, um administrador vê as provas dos dois lados
   (linha do tempo, motivo, resposta, fotos e chat) e decide liberar ou devolver o pagamento, com justificativa
