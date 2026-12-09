@@ -138,8 +138,16 @@ class PreferenciasDeAvisos(BaseModel):
     push_avaliacoes: bool
 
 
+class AvisosDoPedido(BaseModel):
+    pedido_id: int
+    quantidade: int
+
+
 class NotificacoesNaoLidas(BaseModel):
     total: int
+    # Avisos não lidos de cada pedido (aceito, pago, concluído...), para a bolinha da aba
+    # Serviços. Sem os de "mensagem nova": essas o app já conta pelo chat.
+    por_pedido: list[AvisosDoPedido] = []
 
 
 class MarcarNotificacoesLidas(BaseModel):

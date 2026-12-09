@@ -2,7 +2,7 @@
 Avisos (o "sininho" do app) e os celulares que recebem push.
 
 - GET  /me/notificacoes              -> os avisos mais recentes (ou só os novos, com ?depois_de=)
-- GET  /me/notificacoes/nao-lidas    -> quantos não lidos (o número no sininho)
+- GET  /me/notificacoes/nao-lidas    -> quantos não lidos (o sininho) e de quais pedidos (aba Serviços)
 - POST /me/notificacoes/lidas        -> marca como lidos (todos, ou só os de um pedido)
 - PUT  /me/aparelhos                 -> registra este celular para receber push
 - POST /me/aparelhos/remover         -> este celular para de receber (ao sair da conta)
@@ -48,7 +48,21 @@ def quantos_nao_lidos(
             models.Notificacao.lida_em.is_(None),
         )
     )
-    return schemas.NotificacoesNaoLidas(total=total)
+    por_pedido = db.execute(
+        select(models.Notificacao.pedido_id, func.count(models.Notificacao.id))
+        .where(
+            models.Notificacao.usuario_id == usuario.id,
+            models.Notificacao.lida_em.is_(None),
+            models.Notificacao.pedido_id.is_not(None),
+            models.Notificacao.tipo != "mensagem",
+        )
+        .group_by(models.Notificacao.pedido_id)
+        .order_by(models.Notificacao.pedido_id)
+    ).all()
+    return schemas.NotificacoesNaoLidas(
+        total=total,
+        por_pedido=[schemas.AvisosDoPedido(pedido_id=pid, quantidade=n) for pid, n in por_pedido],
+    )
 
 
 @router.post("/notificacoes/lidas", status_code=status.HTTP_204_NO_CONTENT)
