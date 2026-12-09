@@ -74,7 +74,7 @@ EMAIL_REMETENTE = os.getenv("EMAIL_REMETENTE", "")
 # Versão atual dos Termos de Uso e da Política de Privacidade.
 # Mudou o texto dos documentos? Mude a versão: o aceite de cada pessoa fica
 # registrado com a versão que ela leu.
-VERSAO_TERMOS = "2026-12-14"  # repasse para a conta de recebimento no lugar da carteira
+VERSAO_TERMOS = "2026-12-15"  # transferência internacional de dados na Política de Privacidade
 # ---------- Marco Civil da Internet ----------
 # Art. 15: registros de acesso guardados por (no mínimo) 6 meses.
 # Por que 186 dias? Os 6 meses mais longos do calendário têm 184 dias (ex.: 1º/jul a 1º/jan).
@@ -141,6 +141,13 @@ ASAAS_URL = "https://api.asaas.com/v3" if ASAAS_AMBIENTE == "producao" else "htt
 ASAAS_WEBHOOK_TOKEN = os.getenv("ASAAS_WEBHOOK_TOKEN", "")
 # Quantos dias o cliente tem para pagar a cobrança
 ASAAS_DIAS_PARA_PAGAR = int(os.getenv("ASAAS_DIAS_PARA_PAGAR", "3"))
+# Como o cliente pode pagar. "BOLETO" = boleto com QR Code Pix junto (a conta Asaas
+# precisa de uma chave Pix cadastrada); "PIX" = só Pix; "UNDEFINED" = a pessoa escolhe,
+# INCLUSIVE cartão. Por que não cartão no piloto? No Asaas o dinheiro do cartão só
+# fica disponível ~32 dias depois, e o repasse ao profissional é na conclusão.
+# (Mesmo com cartão ligado, o repasse espera o dinheiro cair: veja ProvedorAsaas.repassar.)
+FORMAS_DE_PAGAMENTO_ACEITAS = ("BOLETO", "PIX", "UNDEFINED")
+ASAAS_FORMA_DE_PAGAMENTO = os.getenv("ASAAS_FORMA_DE_PAGAMENTO", "BOLETO").strip().upper()
 # Segredo combinado com o intermediador para ASSINAR os avisos de pagamento (webhook).
 # Quem não sabe o segredo não consegue fabricar um aviso de "pago". Em produção vem
 # da variável de ambiente, nunca do código.
@@ -212,6 +219,8 @@ def problemas_de_producao() -> list[str]:
             problemas.append("ASAAS_AMBIENTE ainda é o sandbox (pagamento de testes)")
         if len(ASAAS_WEBHOOK_TOKEN) < 32:
             problemas.append("ASAAS_WEBHOOK_TOKEN não configurado (32+ caracteres)")
+        if ASAAS_FORMA_DE_PAGAMENTO not in FORMAS_DE_PAGAMENTO_ACEITAS:
+            problemas.append("ASAAS_FORMA_DE_PAGAMENTO deve ser BOLETO, PIX ou UNDEFINED")
     elif PAGAMENTO_WEBHOOK_SEGREDO == SEGREDO_WEBHOOK_EXEMPLO:
         problemas.append("PAGAMENTO_WEBHOOK_SEGREDO não configurado")
     if EMAIL_MODO == "terminal":

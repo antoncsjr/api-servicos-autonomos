@@ -84,6 +84,15 @@ DADOS_COLETADOS = {
         "intermediador (Asaas). Para abrir, ele exige CPF ou CNPJ, nascimento, renda e endereço: esses "
         "dados vão direto para ele, e o Home In Work guarda só o número da conta e a situação da análise."
     ),
+    # LGPD, art. 33: transferência internacional precisa ser informada
+    "onde_seus_dados_ficam": (
+        "Os dados do app ficam em servidores de empresas de nuvem contratadas pelo Home In Work, que podem "
+        "estar fora do Brasil, principalmente nos Estados Unidos: a hospedagem do app e do banco de dados, o "
+        "armazenamento das fotos, o envio de e-mails e o envio de notificações (Expo, Apple e Google). Por "
+        "isso, existe transferência internacional de dados (LGPD, art. 33). Só usamos empresas que se "
+        "comprometem por contrato a proteger os dados com segurança e a usá-los apenas para prestar o "
+        "serviço ao Home In Work, nunca para fins próprios. Os pagamentos ficam no Brasil, com o Asaas."
+    ),
 }
 
 # Os direitos da pessoa (LGPD, art. 18) e onde exercer cada um
