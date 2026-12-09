@@ -49,4 +49,7 @@ def downgrade() -> None:
         batch_op.drop_index(batch_op.f('ix_consentimentos_usuario_id'))
 
     op.drop_table('consentimentos')
+    # No PostgreSQL o enum é um TIPO do banco, que fica para trás quando a tabela
+    # é apagada (e atrapalharia recriá-la). No SQLite não faz nada.
+    sa.Enum(name='tipoconsentimento').drop(op.get_bind(), checkfirst=True)
     # ### end Alembic commands ###

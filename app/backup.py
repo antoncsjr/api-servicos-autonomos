@@ -7,9 +7,12 @@ Roda no servidor, por quem tem acesso a ele (como o app.equipe):
     python -m app.backup --manter 30   (padrão: guarda as 14 cópias mais novas)
 
 O que vai no .zip:
-- o banco SQLite, copiado com a "backup API" do próprio SQLite: a cópia sai
-  inteira mesmo com a API rodando e gravando (copiar o arquivo .db na mão
-  poderia pegar uma gravação pela metade e gerar um banco corrompido);
+- o banco, copiado de um jeito que sai inteiro mesmo com a API rodando e
+  gravando (copiar o arquivo na mão poderia pegar uma gravação pela metade):
+    SQLite     -> servicos.db, pela "backup API" do próprio SQLite;
+    PostgreSQL -> banco.dump, pelo pg_dump (precisa estar instalado no servidor;
+                  se não estiver no PATH, diga onde com a variável PG_DUMP).
+                  Para restaurar: pg_restore --clean --no-owner -d <endereço> banco.dump
 - as pastas uploads/ (fotos públicas) e privado/ (fotos de pedidos e disputas).
 
 LGPD: o backup tem TODOS os dados pessoais. Guarde num lugar só seu (HD
@@ -22,12 +25,17 @@ Básica" -> Diariamente -> programa: o python.exe do .venv, argumentos:
 "-m app.backup", iniciar em: a pasta da API.
 """
 import argparse
+import os
+import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
+
+from sqlalchemy.engine import make_url
 
 from app.arquivos import PASTA_PRIVADA, PASTA_UPLOADS
 from app.database import DATABASE_URL
@@ -41,14 +49,63 @@ class BancoNaoSuportado(Exception):
     pass
 
 
+class FalhaNoBackup(Exception):
+    pass
+
+
 def caminho_do_sqlite(url: str) -> Path:
-    """"sqlite:///./servicos.db" -> Path("servicos.db"). Outros bancos: erro."""
-    if not url.startswith("sqlite:///"):
-        # PostgreSQL tem a própria ferramenta, que faz isso melhor: pg_dump
-        raise BancoNaoSuportado(
-            "Este script só copia banco SQLite. No PostgreSQL use: pg_dump -Fc -f backup.dump <endereço>"
-        )
+    """"sqlite:///./servicos.db" -> Path("servicos.db")."""
     return Path(url.removeprefix("sqlite:///"))
+
+
+def _copiar_sqlite(url: str, pasta: Path) -> Path:
+    banco = caminho_do_sqlite(url)
+    if not banco.exists():
+        raise FileNotFoundError(f"Banco não encontrado: {banco}")
+    copia = pasta / banco.name
+    origem = sqlite3.connect(banco)
+    alvo = sqlite3.connect(copia)
+    try:
+        origem.backup(alvo)  # cópia consistente, mesmo com a API gravando
+    finally:
+        alvo.close()
+        origem.close()
+    return copia
+
+
+def _copiar_postgres(url: str, pasta: Path) -> Path:
+    programa = os.getenv("PG_DUMP") or shutil.which("pg_dump")
+    if not programa:
+        raise BancoNaoSuportado(
+            "pg_dump não encontrado. Instale o cliente do PostgreSQL no servidor "
+            "(ou diga onde ele está com a variável PG_DUMP)."
+        )
+    endereco = make_url(url)
+    copia = pasta / "banco.dump"
+    comando = [programa, "--format=custom", "--no-owner", f"--file={copia}"]
+    if endereco.host:
+        comando.append(f"--host={endereco.host}")
+    if endereco.port:
+        comando.append(f"--port={endereco.port}")
+    if endereco.username:
+        comando.append(f"--username={endereco.username}")
+    comando.append(endereco.database)
+    # A senha vai por variável de ambiente, e não no comando: o comando de um
+    # programa aparece para qualquer um que liste os processos do servidor
+    ambiente = {**os.environ, "PGPASSWORD": endereco.password or ""}
+    resultado = subprocess.run(comando, env=ambiente, capture_output=True, text=True)
+    if resultado.returncode != 0:
+        raise FalhaNoBackup(f"pg_dump falhou: {resultado.stderr.strip()}")
+    return copia
+
+
+def copiar_banco(url: str, pasta: Path) -> Path:
+    """Copia o banco para dentro de `pasta` e devolve o arquivo da cópia."""
+    if url.startswith("sqlite:///"):
+        return _copiar_sqlite(url, pasta)
+    if url.startswith(("postgresql", "postgres://")):
+        return _copiar_postgres(url, pasta)
+    raise BancoNaoSuportado("O backup sabe copiar SQLite e PostgreSQL.")
 
 
 def fazer_backup(
@@ -59,28 +116,18 @@ def fazer_backup(
     agora: datetime | None = None,
 ) -> Path:
     """Cria o .zip e apaga os mais antigos. Devolve o caminho do novo."""
-    banco = caminho_do_sqlite(url)
-    if not banco.exists():
-        raise FileNotFoundError(f"Banco não encontrado: {banco}")
     destino.mkdir(parents=True, exist_ok=True)
     carimbo = (agora or datetime.now()).strftime("%Y-%m-%d_%H%M%S")
     arquivo_zip = destino / f"{PREFIXO}{carimbo}.zip"
 
     with tempfile.TemporaryDirectory() as pasta_temporaria:
-        copia = Path(pasta_temporaria) / banco.name
-        origem = sqlite3.connect(banco)
-        alvo = sqlite3.connect(copia)
-        try:
-            origem.backup(alvo)  # cópia consistente, mesmo com a API gravando
-        finally:
-            alvo.close()
-            origem.close()
+        copia = copiar_banco(url, Path(pasta_temporaria))
 
         # Escreve num nome provisório e só renomeia no fim: se faltar espaço
         # no meio, não sobra um .zip pela metade parecendo um backup bom
         provisorio = arquivo_zip.with_suffix(".parcial")
         with zipfile.ZipFile(provisorio, "w", compression=zipfile.ZIP_DEFLATED) as zipado:
-            zipado.write(copia, banco.name)
+            zipado.write(copia, copia.name)
             for pasta in pastas:
                 if pasta.is_dir():
                     for foto in sorted(pasta.rglob("*")):
@@ -110,7 +157,7 @@ def main(argumentos: list[str] | None = None) -> int:
         return 2
     try:
         arquivo = fazer_backup(manter=opcoes.manter)
-    except (BancoNaoSuportado, FileNotFoundError) as erro:
+    except (BancoNaoSuportado, FalhaNoBackup, FileNotFoundError) as erro:
         print(erro, file=sys.stderr)
         return 1
     tamanho_mb = arquivo.stat().st_size / 1_000_000

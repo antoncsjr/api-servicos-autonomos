@@ -168,3 +168,19 @@ problemático "limpar a ficha" criando uma conta nova.
 
 **Por que:** "Recife", "recife" e "Recife PE" seriam três cidades diferentes na busca. Com a lista oficial, a busca
 por região funciona.
+
+---
+
+## Banco de dados
+
+### 18. SQLite no computador, PostgreSQL no servidor
+
+**O que:** no desenvolvimento e nos testes, o banco é o SQLite (um arquivo, nada para instalar). No servidor, o
+PostgreSQL, escolhido só pela variável `DATABASE_URL`. A busca sem acento e a distância são funções escritas duas
+vezes: em Python para o SQLite e em SQL puro para o PostgreSQL (`app/funcoes_sql.py`), sem extensões.
+
+**Por que:** o SQLite deixa qualquer pessoa rodar o projeto em um minuto, mas não aguenta vários processos
+gravando ao mesmo tempo. Sem depender de extensão (como `unaccent`), o banco funciona em qualquer hospedagem.
+
+**Implica:** o que funciona num banco pode falhar no outro (tipos enum, booleanos, funções). Por isso o CI roda
+todos os testes nos dois, e um teste confere que as funções dão o mesmo resultado no Python e no SQL.
