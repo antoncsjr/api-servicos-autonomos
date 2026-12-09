@@ -16,7 +16,7 @@ Só quem tem eh_admin = True entra (veja get_admin). E ninguém julga a própria
 causa: um administrador que é cliente ou prestador do pedido não pode decidir.
 """
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -96,7 +96,7 @@ def detalhe_da_disputa(pedido_id: int, admin: models.Usuario = Depends(get_admin
     )
 
 
-@router.get("/disputas/{pedido_id}/mensagens/{mensagem_id}/foto", response_class=FileResponse)
+@router.get("/disputas/{pedido_id}/mensagens/{mensagem_id}/foto", response_class=Response)
 def foto_do_chat_da_disputa(
     pedido_id: int, mensagem_id: int, admin: models.Usuario = Depends(get_admin), db: Session = Depends(get_db),
 ):
@@ -105,13 +105,10 @@ def foto_do_chat_da_disputa(
     mensagem = db.get(models.Mensagem, mensagem_id)
     if mensagem is None or mensagem.pedido_id != pedido.id or not mensagem.foto:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
-    caminho = arquivos.caminho_privado(mensagem.foto)
-    if not caminho.exists():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
-    return FileResponse(caminho, headers={"Cache-Control": "private, no-store"})
+    return arquivos.entregar_foto("privado", mensagem.foto, cache="private, no-store")
 
 
-@router.get("/disputas/{pedido_id}/fotos/{foto_id}", response_class=FileResponse)
+@router.get("/disputas/{pedido_id}/fotos/{foto_id}", response_class=Response)
 def foto_da_disputa(
     pedido_id: int, foto_id: int, admin: models.Usuario = Depends(get_admin), db: Session = Depends(get_db),
 ):
@@ -119,11 +116,8 @@ def foto_da_disputa(
     foto = db.get(models.FotoContestacao, foto_id)
     if foto is None or foto.pedido_id != pedido.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
-    caminho = arquivos.caminho_privado(foto.arquivo)
-    if not caminho.exists():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
     # "no-store": computador da equipe pode ser compartilhado; nada fica guardado
-    return FileResponse(caminho, headers={"Cache-Control": "private, no-store"})
+    return arquivos.entregar_foto("privado", foto.arquivo, cache="private, no-store")
 
 
 @router.post("/disputas/{pedido_id}/decidir", response_model=schemas.PedidoResposta)

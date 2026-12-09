@@ -20,7 +20,7 @@ flowchart LR
         API["API<br/>(FastAPI)"]
         REL["Relógio de fundo<br/>(prazos e lembretes)"]
         DB[("Banco de dados<br/>SQLite hoje, PostgreSQL no ar")]
-        UP[("Fotos<br/>pasta uploads/")]
+        UP[("Fotos<br/>pastas no PC, nuvem S3 no ar")]
     end
 
     ASAAS["Asaas<br/>(cobrança e repasse)"]
@@ -71,6 +71,8 @@ Exemplo: a Ana abre a lista dos pedidos dela.
 | `app/html_publico.py` | A casca das páginas públicas (perfil compartilhado, termos, excluir conta) |
 | `app/textos_legais.py` | Texto dos Termos e da Política de Privacidade (o app e o site usam o mesmo) |
 | `app/backup.py` | Backup do banco e das fotos num .zip |
+| `app/armazem.py` | Onde as fotos ficam: pastas do disco ou nuvem S3 (R2, Amazon) |
+| `app/funcoes_sql.py` | Funções da busca (sem acento, distância) dentro do PostgreSQL |
 | `migrations/` | As mudanças do banco ao longo do tempo (Alembic) |
 | `tests/` | Os testes automáticos (pytest) |
 
