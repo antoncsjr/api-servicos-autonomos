@@ -56,7 +56,8 @@ Exemplo: a Ana abre a lista dos pedidos dela.
 
 | Pasta / arquivo | O que tem |
 |---|---|
-| `app/main.py` | Liga a API: camadas de proteção, rotas e o relógio de fundo |
+| `app/main.py` | Monta a API: camadas de proteção, rotas, o relógio de fundo e `GET /saude` |
+| `app/servidor.py` | Liga a API no servidor: confere, migra e sobe o uvicorn (`Dockerfile`, `Procfile`) |
 | `app/config.py` | Todas as configurações, lidas das variáveis de ambiente (`.env`) |
 | `app/models.py` | As tabelas do banco (SQLAlchemy) |
 | `app/schemas.py` | O formato do que entra e sai de cada rota (Pydantic) |

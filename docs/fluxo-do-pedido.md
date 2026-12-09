@@ -120,7 +120,7 @@ vê o valor exato antes de aceitar.
 `app/lembretes.py` liga uma tarefa que acorda a cada minuto e:
 - conclui os pedidos cujo prazo de 48 horas venceu (e avisa os dois);
 - manda os lembretes de horário (véspera e 1 hora antes) e o lembrete de avaliar;
-- apaga as tentativas antigas do limite de tentativas.
+- apaga as tentativas antigas do limite de tentativas e os registros de acesso com mais de 6 meses.
 
 O prazo de 48 horas também é conferido quando alguém abre o pedido. Por isso, mesmo que o relógio fique parado um
 tempo, ninguém vê um pedido "preso".

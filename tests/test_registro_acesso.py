@@ -90,3 +90,17 @@ def test_limpeza_apaga_so_o_que_passou_do_prazo(db):
 def test_prazo_de_guarda_cobre_no_minimo_6_meses():
     # O maior intervalo de 6 meses no calendário tem 184 dias
     assert config.DIAS_GUARDA_REGISTROS_ACESSO >= 184
+
+
+def test_relogio_da_api_faz_a_limpeza_sozinho(db):
+    """No servidor não há agendador: a limpeza roda no relógio de minuto em minuto."""
+    from app.lembretes import rodar_uma_vez
+
+    prazo = timedelta(days=config.DIAS_GUARDA_REGISTROS_ACESSO)
+    db.add_all([
+        RegistroAcesso(data_hora=agora_utc() - prazo - timedelta(days=1), ip="1.1.1.1"),
+        RegistroAcesso(data_hora=agora_utc(), ip="3.3.3.3"),
+    ])
+    db.commit()
+    rodar_uma_vez(db)
+    assert [r.ip for r in registros(db)] == ["3.3.3.3"]
