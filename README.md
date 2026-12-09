@@ -15,6 +15,18 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 
 > Projeto de estudo desenvolvido durante o curso de Análise e Desenvolvimento de Sistemas.
 
+## Documentação
+
+| Documento | O que explica |
+|---|---|
+| [Arquitetura](docs/arquitetura.md) | As peças do sistema, o caminho de uma requisição, as pastas da API e do app, login e tokens |
+| [Fluxo do pedido e do dinheiro](docs/fluxo-do-pedido.md) | Os status do pedido e do pagamento, o repasse ao profissional, a taxa e o relógio de fundo |
+| [Decisões importantes](docs/decisoes.md) | O que foi decidido e por quê (pagamento, privacidade, segurança) |
+| [Como colocar no ar](docs/colocar-no-ar.md) | O passo a passo e a lista do que falta para o lançamento |
+
+Com a API rodando, a lista de todas as rotas, com um botão para testar cada uma, fica em
+[http://localhost:8000/docs](http://localhost:8000/docs) (gerada automaticamente pelo FastAPI).
+
 ## Funcionalidades
 
 - **Conta única**: a mesma pessoa contrata e oferece serviços (quem é cliente ou prestador é decidido em cada pedido), com senha protegida por hash (bcrypt)
