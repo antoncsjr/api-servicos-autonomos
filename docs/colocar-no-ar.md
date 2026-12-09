@@ -3,6 +3,9 @@
 Este guia é a lista do que falta para sair do "roda no meu computador" para o "qualquer pessoa instala da loja".
 Ele está em ordem: cada parte depende das anteriores.
 
+Os preços, o comparativo de servidores e a conferência das regras das lojas estão em
+[custos e lojas](custos-e-lojas.md).
+
 Legenda: ✅ já está pronto no código · 🔧 falta fazer no código · 👤 depende de você (conta, contrato ou decisão)
 
 ---
