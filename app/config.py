@@ -176,6 +176,16 @@ URL_PUBLICA_API = os.getenv("URL_PUBLICA_API", "")
 PROXIES_CONFIAVEIS = [] if not _PROXIES or _PROXIES.strip().lower() == "nenhum" else _PROXIES.split(",")
 
 
+# ---------- Onde as fotos ficam (veja app/armazem.py) ----------
+# "pasta": pastas uploads/ e privado/ do disco (desenvolvimento, ou servidor com
+# disco permanente). "s3": armazenamento na nuvem (Cloudflare R2, Amazon S3...).
+ARMAZEM_FOTOS = os.getenv("ARMAZEM_FOTOS", "pasta")
+S3_BALDE = os.getenv("S3_BALDE", "")            # nome do bucket (PRIVADO)
+S3_ENDERECO = os.getenv("S3_ENDERECO", "")      # R2: https://<conta>.r2.cloudflarestorage.com; vazio = Amazon
+S3_REGIAO = os.getenv("S3_REGIAO", "auto")      # R2 usa "auto"; Amazon: ex. "sa-east-1"
+S3_CHAVE_ID = os.getenv("S3_CHAVE_ID", "")
+S3_CHAVE_SECRETA = os.getenv("S3_CHAVE_SECRETA", "")
+
 # ---------- Trava de produção ----------
 SECRET_KEY_EXEMPLO = "chave-de-desenvolvimento-troque-em-producao"
 SEGREDO_WEBHOOK_EXEMPLO = "segredo-de-desenvolvimento-troque"
@@ -216,6 +226,14 @@ def problemas_de_producao() -> list[str]:
     if LIMITE_ARMAZEM != "banco":
         # Com vários processos, cada um contaria na própria memória: o limite afrouxa
         problemas.append("LIMITE_ARMAZEM não é \"banco\" (o limite de tentativas não valeria entre processos)")
+    if ARMAZEM_FOTOS not in ("pasta", "s3"):
+        problemas.append('ARMAZEM_FOTOS precisa ser "pasta" ou "s3"')
+    if ARMAZEM_FOTOS == "s3":
+        faltando = [nome for nome, valor in (
+            ("S3_BALDE", S3_BALDE), ("S3_CHAVE_ID", S3_CHAVE_ID), ("S3_CHAVE_SECRETA", S3_CHAVE_SECRETA),
+        ) if not valor]
+        if faltando:
+            problemas.append(f"ARMAZEM_FOTOS é s3, mas falta configurar: {', '.join(faltando)}")
     if _PROXIES is None:
         # Esquecer disto faria o registro do Marco Civil guardar o IP do proxy, não o do cliente
         problemas.append("PROXIES_CONFIAVEIS não configurado (IPs do seu proxy, ou \"nenhum\")")

@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-722%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-732%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -434,7 +434,7 @@ python -m app.backup              # cria backups/homeinwork-AAAA-MM-DD_HHMMSS.zi
 python -m app.backup --manter 30  # quantas cópias guardar (padrão: 14, apaga as mais velhas)
 ```
 
-O .zip tem o banco (copiado com segurança mesmo com a API rodando) e as pastas `uploads/` e `privado/`.
+O .zip tem o banco (copiado com segurança mesmo com a API rodando) e as fotos (das pastas `uploads/` e `privado/`, ou baixadas da nuvem com `ARMAZEM_FOTOS=s3`).
 Ele tem **todos os dados pessoais**: guarde num lugar só seu, nunca em pasta pública ou no Git
 (a pasta `backups/` já está no `.gitignore`). Para rodar todo dia, use o Agendador de Tarefas do
 Windows (instruções em [app/backup.py](app/backup.py)). No PostgreSQL, o mesmo comando usa o `pg_dump`.
@@ -528,6 +528,7 @@ seed.py             -> popula o banco com dados de teste
 - [x] Paginação das listas (rolagem infinita)
 - [x] Busca por distância (perto de mim, até X km), com localização aproximada (~1 km) que o profissional liga e desliga
 - [x] PostgreSQL (testado no CI)
+- [x] Fotos na nuvem (S3 / Cloudflare R2), com as mesmas regras de acesso
 - [ ] Deploy em nuvem com HTTPS (API acessível pelo celular)
 - [x] App mobile (React Native com Expo), com modo escuro e rótulos para leitor de tela — Lei nº 13.146/2015
 - [x] Notificações push (novo pedido, pedido aceito...)

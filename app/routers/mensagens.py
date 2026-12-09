@@ -15,7 +15,6 @@ resposta é pequena. É o jeito mais simples e funciona bem para começar;
 um chat em tempo real de verdade usaria WebSocket (fica para o futuro).
 """
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
-from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
@@ -109,7 +108,7 @@ async def enviar_foto(
     conteudo, extensao = await arquivos.ler_imagem(foto)
     mensagem = models.Mensagem(
         pedido_id=pedido.id, autor_id=usuario.id, texto=texto.strip(),
-        foto=arquivos.salvar_imagem_privada(conteudo, extensao),
+        foto=await arquivos.salvar_imagem_privada(conteudo, extensao),
     )
     db.add(mensagem)
     db.commit()
@@ -118,7 +117,7 @@ async def enviar_foto(
     return mensagem
 
 
-@router.get("/pedidos/{pedido_id}/mensagens/{mensagem_id}/foto", response_class=FileResponse)
+@router.get("/pedidos/{pedido_id}/mensagens/{mensagem_id}/foto", response_class=Response)
 def ver_foto(
     pedido_id: int,
     mensagem_id: int,
@@ -129,10 +128,7 @@ def ver_foto(
     mensagem = db.get(models.Mensagem, mensagem_id)
     if mensagem is None or mensagem.pedido_id != pedido.id or not mensagem.foto:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
-    caminho = arquivos.caminho_privado(mensagem.foto)
-    if not caminho.exists():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
-    return FileResponse(caminho, headers={"Cache-Control": "private, max-age=3600"})
+    return arquivos.entregar_foto("privado", mensagem.foto, cache="private, max-age=3600")
 
 
 @router.post("/pedidos/{pedido_id}/mensagens/lidas", status_code=status.HTTP_204_NO_CONTENT)
