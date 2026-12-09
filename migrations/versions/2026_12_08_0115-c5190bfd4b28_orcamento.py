@@ -34,6 +34,12 @@ def upgrade() -> None:
                type_=sa.Enum('POR_HORA', 'POR_DIA', 'POR_SERVICO', 'POR_M2', 'SOB_ORCAMENTO', name='unidadepreco'),
                existing_nullable=False)
 
+    # No PostgreSQL o enum é um TIPO do banco, e o alter_column acima não muda os
+    # valores dele: cada valor novo precisa ser acrescentado. (No SQLite não precisa.)
+    # O PostgreSQL não deixa tirar valor de um enum, então o downgrade não os remove.
+    if op.get_bind().dialect.name == 'postgresql':
+        op.execute("ALTER TYPE unidadepreco ADD VALUE IF NOT EXISTS 'SOB_ORCAMENTO'")
+
     # ### end Alembic commands ###
 
 

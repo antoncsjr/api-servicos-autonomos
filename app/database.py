@@ -1,9 +1,12 @@
 """
 Conexão com o banco de dados.
 
-Por enquanto usamos SQLite: é um banco que fica num único arquivo (servicos.db)
-e não precisa instalar nada. Para usar outro banco (ex.: PostgreSQL), basta
-definir a variável de ambiente DATABASE_URL, sem mudar o código.
+No computador usamos SQLite: é um banco que fica num único arquivo (servicos.db)
+e não precisa instalar nada. No servidor, o PostgreSQL, escolhido pela variável
+de ambiente DATABASE_URL, sem mudar o código. Ex.:
+    DATABASE_URL=postgresql+psycopg://usuario:senha@servidor:5432/homeinwork
+(Muitas hospedagens dão o endereço começando com "postgres://" ou "postgresql://":
+trocamos sozinhos pelo "postgresql+psycopg://", que diz qual driver usar.)
 """
 import os
 import sqlite3
@@ -13,15 +16,29 @@ from sqlalchemy import MetaData, create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
+from app import funcoes_sql
 from app.distancia import distancia_km
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./servicos.db")
+
+
+def _com_driver(url: str) -> str:
+    """"postgres://..." (como muitas hospedagens dão) -> "postgresql+psycopg://..."."""
+    for prefixo in ("postgres://", "postgresql://"):
+        if url.startswith(prefixo):
+            return "postgresql+psycopg://" + url[len(prefixo):]
+    return url
+
+
+DATABASE_URL = _com_driver(os.getenv("DATABASE_URL", "sqlite:///./servicos.db"))
 
 # check_same_thread=False é uma exigência só do SQLite quando usado com FastAPI
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
 # O "engine" é quem de fato conversa com o banco.
-engine = create_engine(DATABASE_URL, connect_args=connect_args)
+# pool_pre_ping: antes de usar uma conexão guardada, confere se ela ainda está viva.
+# No servidor, o PostgreSQL derruba conexões paradas há muito tempo; sem isto, a
+# primeira requisição depois de uma madrugada calma daria erro.
+engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
 
 
 def sem_acento(texto: str | None) -> str | None:
@@ -33,13 +50,13 @@ def sem_acento(texto: str | None) -> str | None:
 
 # O SQLite não sabe ignorar acentos (nem deixar "Ã" minúsculo). Ensinamos a ele uma
 # função sem_acento(), feita em Python, toda vez que uma conexão abre. Assim a busca
-# acha "João" digitando "joao". (No PostgreSQL, o equivalente é a extensão unaccent.)
+# acha "João" digitando "joao". (No PostgreSQL, é uma função SQL: veja funcoes_sql.py.)
 @event.listens_for(Engine, "connect")
 def _ensinar_sem_acento(conexao, _registro):
     if isinstance(conexao, sqlite3.Connection):
         conexao.create_function("sem_acento", 1, sem_acento, deterministic=True)
         # E a distância em km entre dois pontos, para a busca "perto de mim"
-        # (no PostgreSQL, o equivalente é a extensão earthdistance ou o PostGIS)
+        # (no PostgreSQL, também uma função SQL de funcoes_sql.py)
         conexao.create_function("distancia_km", 4, distancia_km, deterministic=True)
 
 
@@ -61,6 +78,14 @@ CONVENCAO_DE_NOMES = {
 class Base(DeclarativeBase):
     """Classe mãe de todas as tabelas (models)."""
     metadata = MetaData(naming_convention=CONVENCAO_DE_NOMES)
+
+
+# No PostgreSQL, sem_acento() e distancia_km() são funções SQL criadas dentro do
+# banco (veja funcoes_sql.py). Nos testes, as tabelas nascem com create_all, sem
+# passar pelas migrations: este gancho cria as funções logo depois das tabelas.
+@event.listens_for(Base.metadata, "after_create")
+def _criar_funcoes_sql(_metadata, conexao, **_):
+    funcoes_sql.criar_funcoes(conexao)
 
 
 def get_db():

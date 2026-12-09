@@ -1,15 +1,19 @@
 """
 Backup (python -m app.backup): copia o banco SQLite e as fotos para um .zip,
-guarda só os mais novos e se recusa a "copiar" um banco que não é SQLite.
+guarda só os mais novos. No PostgreSQL, quem copia é o pg_dump.
 Tudo numa pasta temporária: nunca toca no servicos.db de verdade.
 """
+import os
 import sqlite3
+import subprocess
 import zipfile
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from app import backup
+from tests.conftest import url_do_banco_de_teste
 
 
 @pytest.fixture
@@ -53,9 +57,56 @@ def test_guarda_so_os_mais_novos(cenario):
     assert restantes == criados[-3:]
 
 
-def test_postgres_nao_e_copiado_por_aqui(cenario):
+def test_banco_desconhecido_nao_e_copiado(cenario):
     with pytest.raises(backup.BancoNaoSuportado):
+        backup.fazer_backup("mysql://servidor/banco", cenario["destino"], cenario["pastas"])
+
+
+def test_postgres_sem_pg_dump_explica_o_que_falta(cenario, monkeypatch):
+    monkeypatch.delenv("PG_DUMP", raising=False)
+    monkeypatch.setattr(backup.shutil, "which", lambda _programa: None)
+    with pytest.raises(backup.BancoNaoSuportado, match="pg_dump"):
         backup.fazer_backup("postgresql://servidor/banco", cenario["destino"], cenario["pastas"])
+    assert not list(cenario["destino"].glob("*.zip"))  # nada pela metade
+
+
+def test_postgres_senha_nao_vai_no_comando(cenario, monkeypatch):
+    """O pg_dump recebe a senha pela variável PGPASSWORD, nunca na linha de comando."""
+    chamadas = []
+
+    def pg_dump_falso(comando, env, **_):
+        chamadas.append((comando, env))
+        arquivo = next(parte.removeprefix("--file=") for parte in comando if parte.startswith("--file="))
+        Path(arquivo).write_bytes(b"PGDMP-de-mentira")
+        return subprocess.CompletedProcess(comando, 0, "", "")
+
+    monkeypatch.setenv("PG_DUMP", "pg_dump")
+    monkeypatch.setattr(backup.subprocess, "run", pg_dump_falso)
+    arquivo = backup.fazer_backup("postgresql+psycopg://ana:segredo-xyz@servidor:5432/homeinwork",
+                                  cenario["destino"], cenario["pastas"])
+    comando, ambiente = chamadas[0]
+    assert "segredo-xyz" not in " ".join(comando)
+    assert ambiente["PGPASSWORD"] == "segredo-xyz"
+    assert comando[-1] == "homeinwork" and "--host=servidor" in comando and "--username=ana" in comando
+    with zipfile.ZipFile(arquivo) as zipado:
+        assert "banco.dump" in zipado.namelist()
+
+
+def test_postgres_quando_o_pg_dump_falha(cenario, monkeypatch):
+    monkeypatch.setenv("PG_DUMP", "pg_dump")
+    monkeypatch.setattr(backup.subprocess, "run",
+                        lambda comando, **_: subprocess.CompletedProcess(comando, 1, "", "conexão recusada"))
+    with pytest.raises(backup.FalhaNoBackup, match="conexão recusada"):
+        backup.fazer_backup("postgresql://servidor/banco", cenario["destino"], cenario["pastas"])
+    assert not list(cenario["destino"].glob("*.zip"))
+
+
+@pytest.mark.skipif(not (url_do_banco_de_teste() and os.getenv("PG_DUMP")),
+                    reason="só com TESTE_DATABASE_URL e PG_DUMP (um PostgreSQL de verdade)")
+def test_postgres_de_verdade(cenario):
+    arquivo = backup.fazer_backup(url_do_banco_de_teste(), cenario["destino"], cenario["pastas"])
+    with zipfile.ZipFile(arquivo) as zipado:
+        assert zipado.read("banco.dump").startswith(b"PGDMP")  # assinatura do formato do pg_dump
 
 
 def test_banco_que_nao_existe(cenario):

@@ -29,7 +29,7 @@ def upgrade() -> None:
         batch_op.create_foreign_key(batch_op.f('fk_pedidos_decidido_por_id_usuarios'), 'usuarios', ['decidido_por_id'], ['id'])
 
     with op.batch_alter_table('usuarios', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('eh_admin', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('eh_admin', sa.Boolean(), server_default=sa.false(), nullable=False))
 
     # ### end Alembic commands ###
 
