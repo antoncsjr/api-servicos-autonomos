@@ -62,6 +62,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Profissional avalia o cliente**: depois de concluído, só a nota (1 a 5, sem comentário). O profissional vê a média do cliente no pedido, antes de aceitar; o cliente não vê a nota de cada pedido (só na exportação de dados)
 - **Fotos no pedido**: o cliente pode mandar até 3 fotos do problema (ao pedir ou enquanto o pedido está pendente/aceito). São privadas: só o cliente e o profissional do pedido veem, e somem quando o cliente apaga a conta
 - **Preferências de avisos**: cada pessoa escolhe se o celular toca para mensagens do chat, lembretes e respostas às avaliações. Desligar só tira o push (o aviso fica no sininho); avisos de pedido, pagamento e segurança da conta chegam sempre
+- **Página pública do perfil** (`/p/{id}`): o link que o app compartilha abre uma página com nome, cidade, nota e serviços (nunca contato), com prévia no WhatsApp e o botão "Abrir no app". Sem nenhum script, e tudo o que a pessoa digitou é escapado (contra XSS)
 - **Desistências no perfil**: o perfil público mostra quantos pedidos o profissional aceitou e depois cancelou nos últimos 12 meses (recusar um pedido novo não conta)
 - **Disputas resolvidas pela equipe**: sem acordo, um administrador vê as provas dos dois lados
   (linha do tempo, motivo, resposta, fotos e chat) e decide liberar ou devolver o pagamento, com justificativa
