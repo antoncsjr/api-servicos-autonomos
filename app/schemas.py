@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from app import cidades, config
+from app.moderacao import sem_ofensa
 from app.senhas import problema_da_senha
 from app.models import (
     AssuntoChamado, MotivoDenuncia, PontoForte, StatusPagamento, StatusPedido, TipoConsentimento, UnidadePreco,
@@ -190,7 +191,7 @@ class UsuarioCriar(BaseModel):
         valor = " ".join(valor.split())
         if len(valor) < 2:
             raise ValueError("Escreva seu nome (pelo menos 2 letras)")
-        return valor
+        return sem_ofensa(valor)  # o nome aparece no perfil e nas avaliações
 
     @field_validator("telefone")
     @classmethod
@@ -252,6 +253,8 @@ class UsuarioAtualizar(BaseModel):
     cidade: str | None = Field(None, max_length=100)
     uf: UF | None = None
     bio: str | None = Field(None, max_length=1000)
+
+    _ofensa = field_validator("nome", "bio")(classmethod(lambda cls, v: sem_ofensa(v)))
 
     @field_validator("email")
     @classmethod
@@ -374,6 +377,7 @@ class ServicoCriar(BaseModel):
     duracao_minutos: int | None = Field(60, description="Em minutos. null = a combinar")
 
     _duracao = field_validator("duracao_minutos")(classmethod(lambda cls, v: validar_duracao(v)))
+    _ofensa = field_validator("titulo", "descricao")(classmethod(lambda cls, v: sem_ofensa(v)))
 
 
 class ServicoAtualizar(BaseModel):
@@ -391,6 +395,7 @@ class ServicoAtualizar(BaseModel):
     duracao_minutos: int | None = None
 
     _duracao = field_validator("duracao_minutos")(classmethod(lambda cls, v: validar_duracao(v)))
+    _ofensa = field_validator("titulo", "descricao")(classmethod(lambda cls, v: sem_ofensa(v)))
 
     # "Não enviar" o campo = não mudar. Mas enviar null num campo obrigatório
     # (ex.: {"preco": null}) é erro: um serviço não pode ficar sem preço.
@@ -756,6 +761,7 @@ class AvaliacaoCriar(BaseModel):
         max_length=3,
         description="Opcional. Até 3 pontos fortes do prestador.",
     )
+    _ofensa = field_validator("comentario")(classmethod(lambda cls, v: sem_ofensa(v)))
 
     @field_validator("pontos_fortes")
     @classmethod
@@ -796,7 +802,7 @@ class RespostaAvaliacao(BaseModel):
         valor = valor.strip()
         if len(valor) < 2:
             raise ValueError("Escreva a sua resposta")
-        return valor
+        return sem_ofensa(valor)
 
 
 class ContagemPontoForte(BaseModel):

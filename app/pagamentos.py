@@ -230,6 +230,8 @@ class ProvedorAsaas:
 
     # CONFIRMED = aprovado (cartão: o dinheiro entra na conta depois); RECEIVED = já entrou
     STATUS_PAGO = {"CONFIRMED", "RECEIVED", "RECEIVED_IN_CASH"}
+    # O dinheiro já está DISPONÍVEL na conta (dá para repassar)
+    STATUS_DINHEIRO_NA_CONTA = {"RECEIVED", "RECEIVED_IN_CASH"}
     EVENTOS_PAGO = {"PAYMENT_CONFIRMED", "PAYMENT_RECEIVED"}
 
     def __init__(self, transporte: httpx.BaseTransport | None = None):
@@ -283,7 +285,8 @@ class ProvedorAsaas:
         pedido = pagamento.pedido
         cobranca = self._chamar("POST", "/payments", {
             "customer": pedido.cliente.asaas_cliente_id,
-            "billingType": "UNDEFINED",  # a pessoa escolhe Pix, cartão ou boleto na página do Asaas
+            # Boleto com QR Code Pix (padrão), só Pix, ou "a pessoa escolhe" (veja config)
+            "billingType": config.ASAAS_FORMA_DE_PAGAMENTO,
             "value": float(pagamento.valor),
             "dueDate": (date.today() + timedelta(days=config.ASAAS_DIAS_PARA_PAGAR)).isoformat(),
             "description": f"Home In Work - pedido nº {pedido.id}",
@@ -383,6 +386,13 @@ class ProvedorAsaas:
         if not prestador.asaas_wallet_id:
             # Fica RETIDO; a próxima sincronização tenta de novo (depois que ele cadastrar)
             raise ErroProvedor("O profissional ainda não tem conta de recebimento")
+        # TRAVA: só repassa se o dinheiro DESTE pedido já caiu na conta. Sem isso, um
+        # pagamento de cartão ainda "a receber" (o Asaas libera ~32 dias depois) seria
+        # pago com o saldo de OUTROS pedidos, e faltaria dinheiro para devolver a eles.
+        # Recusar aqui deixa o pagamento RETIDO: a próxima sincronização tenta de novo.
+        cobranca = self._chamar("GET", f"/payments/{pagamento.id_externo}")
+        if cobranca.get("status") not in self.STATUS_DINHEIRO_NA_CONTA:
+            raise ErroProvedor("O dinheiro deste pagamento ainda não caiu na conta")
         transferencia = self._chamar("POST", "/transfers", {
             "value": float(pagamento.valor_prestador),
             "walletId": prestador.asaas_wallet_id,  # transferência entre contas Asaas
