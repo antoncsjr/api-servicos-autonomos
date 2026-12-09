@@ -7,7 +7,7 @@ python-multipart==0.0.*
 PyJWT==2.*
 alembic==1.*
 pillow==11.*
-httpx==0.28.*
+httpx==0.29.*
 # Driver do PostgreSQL (o banco do servidor). O "binary" já vem compilado:
 # não precisa instalar nada além do pip.
 psycopg[binary]==3.3.*
