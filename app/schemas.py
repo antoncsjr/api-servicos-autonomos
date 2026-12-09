@@ -1224,6 +1224,7 @@ class InformacoesPrivacidade(BaseModel):
     contato_encarregado: str
     dados_coletados: dict[str, str]
     seus_direitos: dict[str, str]
+    termos: list[str] = Field(description="As regras dos Termos de Uso, uma por item")
 
 
 # Agora que AvaliacaoResposta existe, o Pydantic consegue completar o PedidoResposta

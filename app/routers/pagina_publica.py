@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import config, models
+from app.html_publico import pagina
 from app.database import get_db
 from app.routers.prestadores import buscar_prestador_publico, contar_visita
 
@@ -31,13 +32,6 @@ router = APIRouter(tags=["Página pública"])
 
 ESQUEMA_DO_APP = "homeinwork"  # o "scheme" do app.json: homeinwork://prestador/7
 MAXIMO_SERVICOS = 6
-
-# Sem scripts, sem iframes, sem formulários: só o estilo da própria página e
-# imagens do próprio servidor (a foto de perfil fica em /uploads)
-POLITICA = (
-    "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
-    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-)
 
 UNIDADES = {
     models.UnidadePreco.POR_HORA: "por hora",
@@ -47,33 +41,6 @@ UNIDADES = {
     models.UnidadePreco.SOB_ORCAMENTO: "sob orçamento",
 }
 
-ESTILO = """
-*{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;background:#F4F5F8;color:#1B2230}
-header{background:#0F1E3D;color:#fff;padding:14px 20px;font-weight:700;letter-spacing:.3px}
-header span{color:#E5A93B}
-main{max-width:480px;margin:0 auto;padding:20px}
-.cartao{background:#fff;border-radius:18px;padding:22px;box-shadow:0 1px 3px rgba(15,30,61,.08)}
-.topo{text-align:center}
-.foto{width:96px;height:96px;border-radius:50%;object-fit:cover;background:#1F2F55;color:#E5A93B;
-  display:inline-flex;align-items:center;justify-content:center;font-size:34px;font-weight:700}
-h1{font-size:24px;margin:12px 0 4px}
-.selo{display:inline-block;background:#FBF1DD;color:#8A5A0B;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600}
-.cinza{color:#5C6577;font-size:14px;margin:6px 0}
-.nota{font-size:16px;margin:8px 0}.nota b{color:#B7801A}
-.bio{line-height:1.5;margin:18px 0 0;white-space:pre-line}
-h2{font-size:17px;margin:26px 0 10px}
-.servico{border:1px solid #E3E6EC;border-radius:14px;padding:14px;margin-bottom:10px}
-.categoria{font-size:12px;font-weight:700;color:#B7801A;text-transform:uppercase;letter-spacing:.5px}
-.titulo{font-weight:700;font-size:16px;margin:4px 0}
-.preco{font-weight:700}.preco small{font-weight:400;color:#5C6577}
-.botao{display:block;text-align:center;text-decoration:none;font-weight:700;font-size:17px;
-  border-radius:14px;padding:16px;margin-top:18px;background:#0F1E3D;color:#fff}
-.dica{text-align:center;color:#5C6577;font-size:13px;margin:12px 0 0;line-height:1.5}
-footer{text-align:center;color:#8A92A3;font-size:12px;padding:24px}
-"""
-
-
 def em_reais(valor: Decimal) -> str:
     return "R$ " + f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
@@ -81,19 +48,6 @@ def em_reais(valor: Decimal) -> str:
 def iniciais(nome: str) -> str:
     partes = nome.split()
     return "".join(p[0] for p in (partes[:1] + partes[-1:] if len(partes) > 1 else partes)).upper()
-
-
-def pagina(titulo: str, corpo: str, cabeca_extra: str = "", codigo: int = 200) -> HTMLResponse:
-    html = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(titulo)}</title>{cabeca_extra}<style>{ESTILO}</style></head>
-<body><header>Home <span>In</span> Work</header><main>{corpo}</main>
-<footer>Home In Work · profissionais autônomos perto de você</footer></body></html>"""
-    return HTMLResponse(html, status_code=codigo, headers={
-        "Content-Security-Policy": POLITICA,
-        # O perfil muda (nota, serviços): o navegador pode guardar só por 5 minutos
-        "Cache-Control": "public, max-age=300",
-    })
 
 
 @router.get("/p/{prestador_id}", response_class=HTMLResponse, include_in_schema=False)

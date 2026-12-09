@@ -233,6 +233,26 @@ class CodigoEmail(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class PedidoExclusaoConta(Base):
+    """
+    Pedido de exclusão feito pela página da web (/conta/excluir), sem o app.
+
+    A Google Play exige que dê para pedir a exclusão sem instalar o app. Como a
+    página não tem login, a prova de que a conta é da pessoa é um LINK mandado
+    para o e-mail da conta (quem manda no e-mail já poderia trocar a senha pelo
+    "esqueci a senha", então a segurança é a mesma). Guardamos só o hash do link,
+    ele vale pouco tempo e serve uma vez só.
+    """
+    __tablename__ = "pedidos_exclusao_conta"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expira_em: Mapped[datetime] = mapped_column(DateTime)
+    usado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class Categoria(Base):
     __tablename__ = "categorias"
 
