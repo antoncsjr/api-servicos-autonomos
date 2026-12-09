@@ -14,12 +14,13 @@ from pathlib import Path
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import config, lembretes
+from app import config, lembretes, limite
+from app.database import SessionLocal
 from app.protecao import CabecalhosDeSeguranca, IpRealAtrasDoProxy, LimiteDeCorpo
 from app.registro_acesso import registrar_acesso
 from app.routers import (
     agenda, auth, avaliacoes, categorias, cidades, email_conta, equipe, favoritos, ganhos, mensagens, notificacoes,
-    pagamentos, painel,
+    pagamentos, pagina_publica, painel,
     pedidos, prestadores, privacidade, seguranca, servicos, suporte, timeline, usuarios,
 )
 
@@ -31,7 +32,8 @@ if _problemas:
 
 @asynccontextmanager
 async def ciclo_de_vida(_app):
-    """O que roda quando a API liga e desliga: o relógio dos lembretes de horário."""
+    """O que roda quando a API liga e desliga: limites contra abuso e o relógio."""
+    limite.configurar(config.LIMITE_ARMAZEM, SessionLocal)
     lembretes.iniciar_relogio()
     yield
     lembretes.parar_relogio()
@@ -81,6 +83,7 @@ app.include_router(painel.router)
 app.include_router(ganhos.router)
 app.include_router(equipe.router)
 app.include_router(suporte.router)
+app.include_router(pagina_publica.router)
 
 # Deixa as fotos enviadas acessíveis em http://127.0.0.1:8000/uploads/<arquivo>
 Path("uploads").mkdir(exist_ok=True)

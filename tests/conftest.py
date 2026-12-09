@@ -68,8 +68,15 @@ def sem_relogio_de_lembretes(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def baldes_vazios():
-    """Os limites de tentativas (app/limite.py) começam zerados em cada teste."""
+def baldes_vazios(monkeypatch):
+    """
+    Os limites de tentativas (app/limite.py) ficam na MEMÓRIA nos testes e
+    começam zerados em cada um. Importante: sem isto, ao ligar, a API passaria a
+    contar no banco DE VERDADE (servicos.db), e não no banco de teste.
+    (test_limite_no_banco.py testa o modo "banco" com o banco de teste.)
+    """
+    monkeypatch.setattr(config, "LIMITE_ARMAZEM", "memoria")
+    limite.configurar("memoria")
     limite.zerar_tudo()
     yield
     limite.zerar_tudo()
