@@ -36,9 +36,14 @@ Legenda: ✅ já está pronto no código · 🔧 falta fazer no código · 👤 
   - `python -m app.backup` usa o `pg_dump` (precisa do cliente do PostgreSQL no servidor). Muitas plataformas
     também fazem backup automático do banco: vale ligar os dois.
   - Para rodar os testes no PostgreSQL no seu computador, veja "Testes" no README.
-- 🔧 **Fotos fora do disco do servidor**. As fotos ficam nas pastas `uploads/` (públicas) e `privado/` (contestações
-  e pedidos). Muitas plataformas apagam o disco a cada atualização. Ou se usa um disco persistente (volume), ou um
-  armazenamento de arquivos (Cloudflare R2, Amazon S3).
+- ✅ **Fotos fora do disco do servidor**. Com `ARMAZEM_FOTOS=s3`, as fotos vão para um armazenamento na nuvem
+  (Cloudflare R2, Amazon S3...) em vez das pastas `uploads/` e `privado/`. Muitas plataformas apagam o disco a cada
+  atualização, e sem isso as fotos sumiriam. Para fazer:
+  - criar um balde (bucket) **privado**. As fotos privadas mostram a casa das pessoas, e quem decide quem vê é a API;
+  - criar uma chave de acesso com permissão **só para esse balde**;
+  - preencher `S3_BALDE`, `S3_ENDERECO`, `S3_REGIAO`, `S3_CHAVE_ID` e `S3_CHAVE_SECRETA` (veja a tabela abaixo);
+  - o Cloudflare R2 não cobra pela saída de dados e tem 10 GB grátis por mês: um bom começo.
+  - Num servidor com disco permanente (VPS), `ARMAZEM_FOTOS=pasta` também serve.
 - 🔧 **Arquivo de execução do servidor**: o comando que a plataforma roda, por exemplo
   `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 2`.
 
@@ -61,6 +66,11 @@ Nunca no Git: elas ficam no painel de "variáveis secretas" da plataforma.
 | `SMTP_HOST`, `SMTP_PORTA`, `SMTP_USUARIO`, `SMTP_SENHA`, `EMAIL_REMETENTE` | os do serviço de e-mail | Envio |
 | `EXPO_ACCESS_TOKEN` | token da conta Expo (opcional) | Push com mais segurança |
 | `CONTATO_ENCARREGADO` | e-mail real | Aparece na Política de Privacidade |
+| `ARMAZEM_FOTOS` | `s3` (ou `pasta` com disco permanente) | Onde as fotos ficam |
+| `S3_BALDE` | nome do balde privado | As fotos |
+| `S3_ENDERECO` | R2: `https://<conta>.r2.cloudflarestorage.com`; Amazon: vazio | Qual nuvem |
+| `S3_REGIAO` | R2: `auto`; Amazon: ex. `sa-east-1` | Região do balde |
+| `S3_CHAVE_ID`, `S3_CHAVE_SECRETA` | chave com acesso só ao balde | Gravar e ler as fotos |
 
 Para gerar um valor aleatório:
 

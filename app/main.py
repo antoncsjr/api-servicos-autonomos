@@ -9,12 +9,10 @@ As tabelas NÃO são mais criadas aqui: quem cuida da estrutura do banco
 agora são as migrations do Alembic (pasta migrations/).
 """
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import Depends, FastAPI
-from fastapi.staticfiles import StaticFiles
 
-from app import config, lembretes, limite
+from app import arquivos, config, lembretes, limite
 from app.database import SessionLocal
 from app.protecao import CabecalhosDeSeguranca, IpRealAtrasDoProxy, LimiteDeCorpo
 from app.registro_acesso import registrar_acesso
@@ -86,9 +84,13 @@ app.include_router(suporte.router)
 app.include_router(pagina_publica.router)
 app.include_router(paginas_legais.router)
 
-# Deixa as fotos enviadas acessíveis em http://127.0.0.1:8000/uploads/<arquivo>
-Path("uploads").mkdir(exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+# As fotos PÚBLICAS (perfil e trabalhos), em http://127.0.0.1:8000/uploads/<arquivo>.
+# Quem busca a foto é a API, na pasta ou na nuvem (app/armazem.py): o app não
+# precisa saber onde ela mora. "immutable": o nome é aleatório e uma foto nunca
+# muda (trocar a foto gera outro nome), então o celular pode guardar por 1 ano.
+@app.get("/uploads/{nome}", include_in_schema=False)
+def foto_publica(nome: str):
+    return arquivos.entregar_foto("publico", nome, cache="public, max-age=31536000, immutable")
 
 
 @app.get("/", tags=["Status"])
