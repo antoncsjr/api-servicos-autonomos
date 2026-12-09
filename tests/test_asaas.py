@@ -118,6 +118,7 @@ def status_do_pagamento(client, pedido_id, headers):
 def pagar_pelo_asaas(client, pedido_id, headers, asaas):
     assert pedir_link(client, pedido_id, headers, CPF_VALIDO).status_code == 200
     numero = next(iter(asaas.cobrancas))
+    asaas.cobrancas[numero]["status"] = "RECEIVED"  # o dinheiro caiu na conta
     assert webhook(client, "PAYMENT_RECEIVED", {"id": numero, "value": 120.0, "status": "RECEIVED"}).status_code == 200
     return numero
 
@@ -145,7 +146,7 @@ def test_cobranca_criada_no_asaas(client, aceito, cliente_logado, asaas, db):
 
     [cobranca] = asaas.feitas("POST", "/payments")
     assert cobranca["value"] == 120.0  # o valor vem do pedido, nunca do app
-    assert cobranca["billingType"] == "UNDEFINED"  # Pix, cartão ou boleto: a pessoa escolhe lá
+    assert cobranca["billingType"] == "BOLETO"  # boleto com QR Code Pix (sem cartão no piloto)
     assert cobranca["customer"] == "cus_000001"
     assert "Ana" not in cobranca["description"]  # descrição sem dados pessoais
 
@@ -455,6 +456,40 @@ def test_nao_exclui_conta_com_repasse_a_caminho(client, aceito, cliente_logado, 
     assert resposta.status_code == 409 and "a caminho" in resposta.json()["detail"]
     webhook(client, "TRANSFER_DONE", {"id": "tra_1", "status": "DONE"})
     assert client.post("/me/excluir-conta", json={"senha": SENHA_PADRAO}, headers=h_prestador).status_code == 204
+
+
+def test_cobranca_nao_oferece_cartao(client, aceito, cliente_logado, asaas):
+    """Piloto: boleto com QR Code Pix (o cartão só cairia ~32 dias depois)."""
+    assert pedir_link(client, aceito["id"], cliente_logado[1], CPF_VALIDO).status_code == 200
+    [cobranca] = asaas.feitas("POST", "/payments")
+    assert cobranca["billingType"] == "BOLETO"
+
+
+def test_repasse_espera_o_dinheiro_do_cartao_cair(client, aceito, cliente_logado, prestador_logado, asaas, db):
+    """
+    Cartão aprovado (CONFIRMED) ainda não é dinheiro na conta. Repassar agora
+    usaria o saldo de OUTROS pedidos: o repasse espera, e o pagamento fica guardado.
+    """
+    _, h_cliente = cliente_logado
+    assert pedir_link(client, aceito["id"], h_cliente, CPF_VALIDO).status_code == 200
+    numero = next(iter(asaas.cobrancas))
+    asaas.cobrancas[numero]["status"] = "CONFIRMED"
+    assert webhook(client, "PAYMENT_CONFIRMED", {"id": numero, "value": 120.0, "status": "CONFIRMED"}).status_code == 200
+    concluir(client, aceito["id"], prestador_logado[1], h_cliente)
+    assert asaas.feitas("POST", "/transfers") == []
+    assert pagamento_do(db, aceito["id"]).status == models.StatusPagamento.RETIDO
+
+    asaas.cobrancas[numero]["status"] = "RECEIVED"  # 32 dias depois, o dinheiro caiu
+    pagamentos.sincronizar_pagamentos(db)
+    assert len(asaas.feitas("POST", "/transfers")) == 1
+    assert pagamento_do(db, aceito["id"]).status == models.StatusPagamento.LIBERADO
+
+
+def test_producao_recusa_forma_de_pagamento_invalida(monkeypatch):
+    monkeypatch.setattr(config, "AMBIENTE", "producao")
+    monkeypatch.setattr(config, "PROVEDOR_PAGAMENTO", "asaas")
+    monkeypatch.setattr(config, "ASAAS_FORMA_DE_PAGAMENTO", "CARTAO")
+    assert any("ASAAS_FORMA_DE_PAGAMENTO" in p for p in config.problemas_de_producao())
 
 
 # ---------- Produção ----------

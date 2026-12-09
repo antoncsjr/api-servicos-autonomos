@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Respon
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import arquivos, cidades, models, schemas
+from app import arquivos, cidades, models, moderacao, schemas
 from app.database import get_db, sem_acento
 from app.distancia import arredondar, distancia_km
 from app.dependencias import exigir_cadastro_completo, get_usuario_atual
@@ -304,6 +304,8 @@ async def enviar_foto(
 ):
     # Regra de "dono": só quem criou o serviço pode adicionar fotos nele
     buscar_servico_do_prestador(servico_id, prestador, db)
+    if moderacao.tem_ofensa(legenda):  # a legenda aparece no portfólio público
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, moderacao.MENSAGEM)
 
     caminho = await arquivos.salvar_imagem(arquivo)  # valida tipo e tamanho e grava
     foto = models.FotoTrabalho(caminho=caminho, legenda=legenda, servico_id=servico_id)
