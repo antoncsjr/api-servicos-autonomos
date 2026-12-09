@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-669%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-688%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -62,6 +62,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 - **Profissional avalia o cliente**: depois de concluído, só a nota (1 a 5, sem comentário). O profissional vê a média do cliente no pedido, antes de aceitar; o cliente não vê a nota de cada pedido (só na exportação de dados)
 - **Fotos no pedido**: o cliente pode mandar até 3 fotos do problema (ao pedir ou enquanto o pedido está pendente/aceito). São privadas: só o cliente e o profissional do pedido veem, e somem quando o cliente apaga a conta
 - **Preferências de avisos**: cada pessoa escolhe se o celular toca para mensagens do chat, lembretes e respostas às avaliações. Desligar só tira o push (o aviso fica no sininho); avisos de pedido, pagamento e segurança da conta chegam sempre
+- **Página pública do perfil** (`/p/{id}`): o link que o app compartilha abre uma página com nome, cidade, nota e serviços (nunca contato), com prévia no WhatsApp e o botão "Abrir no app". Sem nenhum script, e tudo o que a pessoa digitou é escapado (contra XSS)
 - **Desistências no perfil**: o perfil público mostra quantos pedidos o profissional aceitou e depois cancelou nos últimos 12 meses (recusar um pedido novo não conta)
 - **Disputas resolvidas pela equipe**: sem acordo, um administrador vê as provas dos dois lados
   (linha do tempo, motivo, resposta, fotos e chat) e decide liberar ou devolver o pagamento, com justificativa
@@ -380,13 +381,16 @@ uvicorn app.main:app --reload --reload-dir app
 ```
 
 Em desenvolvimento, os e-mails (ex.: código de "esqueci minha senha") aparecem no **terminal** do uvicorn.
+Para mandar de verdade, use `EMAIL_MODO=smtp` com os dados SMTP do seu serviço de envio (Brevo, Amazon SES,
+Resend...): `SMTP_HOST`, `SMTP_PORTA` (587 ou 465), `SMTP_USUARIO`, `SMTP_SENHA` e `EMAIL_REMETENTE`
+(de um domínio verificado no serviço, senão cai no spam). A conexão é sempre criptografada.
 
 As configurações podem ficar num arquivo **`.env`** na pasta da API (veja `.env.exemplo`); ele fica só no seu
 computador. Uma variável definida no sistema vale mais que a do arquivo.
 
 **Em produção**, defina `AMBIENTE=producao` e as variáveis `SECRET_KEY` (32+ caracteres aleatórios),
 `PROVEDOR_PAGAMENTO` (com Asaas: `ASAAS_API_KEY`, `ASAAS_AMBIENTE=producao` e `ASAAS_WEBHOOK_TOKEN`),
-`EMAIL_MODO` e `PROXIES_CONFIAVEIS` (IPs do seu proxy, ou `nenhum`). Se alguma ainda estiver com o valor de exemplo, a API **não inicia** e diz o que falta.
+`EMAIL_MODO` (com `smtp`: os dados do SMTP), `LIMITE_ARMAZEM=banco` (o padrão) e `PROXIES_CONFIAVEIS` (IPs do seu proxy, ou `nenhum`). Se alguma ainda estiver com o valor de exemplo, a API **não inicia** e diz o que falta.
 Opcional: `URL_PUBLICA_API` (endereço público fixo usado nos links que a API monta).
 Relógio da API (lembretes de horário e de avaliar, prazo de confirmação): ligado por padrão (`LEMBRETES_ATIVOS=0` desliga; `LEMBRETES_INTERVALO_SEGUNDOS`, padrão 60, é de quanto em quanto tempo a API confere). Com mais de um servidor rodando, não há aviso repetido: cada lembrete é marcado no pedido antes de sair.
 
@@ -454,7 +458,7 @@ app/
   routers/privacidade.py -> direitos do titular (LGPD)
   registro_acesso.py -> registro de acessos e limpeza (Marco Civil)
   limite.py         -> limite de tentativas (login, cadastro, senha, denúncias)
-  email.py          -> envio de e-mails (no desenvolvimento, só mostra no terminal)
+  email.py          -> envio de e-mails (terminal no desenvolvimento, SMTP de verdade)
   agenda.py         -> horários livres da agenda (sem choque com outros pedidos)
   cidades.py        -> cidades do IBGE e filtro "mora ou atende nesta cidade"
   routers/          -> endpoints separados por assunto
