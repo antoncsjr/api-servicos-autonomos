@@ -17,3 +17,6 @@ privado/
 
 # Cópias de segurança (python -m app.backup): têm todos os dados pessoais
 backups/
+
+# Banco, fotos e senha da DEMONSTRAÇÃO (dados fictícios, criados pelo app.demonstracao)
+demonstracao/
