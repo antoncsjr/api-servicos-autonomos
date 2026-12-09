@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-732%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-741%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -118,11 +118,8 @@ com data/hora (UTC), IP, porta de origem e usuário (quando logado). Atrás de u
 o IP e a porta reais vêm dos cabeçalhos `X-Forwarded-For` e `X-Client-Port`, aceitos só dos IPs
 listados em `PROXIES_CONFIAVEIS`. Os registros ficam em sigilo,
 não são expostos por nenhuma rota e são apagados após 186 dias (o maior período de 6 meses tem 184).
-A limpeza deve ser agendada no servidor para rodar uma vez por dia:
-
-```powershell
-python -m app.registro_acesso
-```
+A limpeza roda sozinha no relógio da API (de minuto em minuto, junto com os lembretes). Para rodar na mão:
+`python -m app.registro_acesso`.
 
 > A parte técnica não substitui os documentos e processos exigidos pela lei
 > (Termos de Uso, Política de Privacidade, encarregado de dados), que devem ter apoio jurídico.
@@ -409,6 +406,10 @@ Relógio da API (lembretes de horário e de avaliar, prazo de confirmação): li
 
 Abra **http://127.0.0.1:8000/docs** para testar todos os endpoints pelo navegador.
 Para as rotas protegidas, clique em **Authorize** e entre com um usuário do `seed.py`.
+
+**No servidor**, o comando é um só: `python -m app.servidor`. Ele confere a configuração, roda as migrations e
+liga a API em vários processos (`PORT` e `WEB_CONCURRENCY`). O `Dockerfile` e o `Procfile` já chamam esse comando, e
+`GET /saude` diz se a API e o banco estão no ar. Veja [como colocar no ar](docs/colocar-no-ar.md).
 
 ## Migrations (Alembic)
 
