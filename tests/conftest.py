@@ -22,7 +22,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import arquivos, config, limite, models, notificacoes
-from app.database import Base, get_db
+from app.database import Base, _com_driver, get_db
 from app.main import app
 
 SENHA_PADRAO = "Chave-Teste-2026"
@@ -82,19 +82,43 @@ def baldes_vazios(monkeypatch):
     limite.zerar_tudo()
 
 
+def url_do_banco_de_teste() -> str | None:
+    """
+    Para rodar os testes num PostgreSQL (como o do servidor), defina antes:
+        TESTE_DATABASE_URL=postgresql://usuario:senha@localhost:5432/homeinwork_teste
+    Sem ela, os testes usam o SQLite em memória (o normal, e o mais rápido).
+
+    TRAVA: cada teste APAGA todas as tabelas desse banco. Para ninguém apontar
+    para o banco de verdade sem querer, o nome do banco precisa ter "teste".
+    """
+    url = os.getenv("TESTE_DATABASE_URL")
+    if not url:
+        return None
+    nome_do_banco = url.rsplit("/", 1)[-1].split("?")[0]
+    if "teste" not in nome_do_banco:
+        raise RuntimeError(f'TESTE_DATABASE_URL: o nome do banco ("{nome_do_banco}") precisa ter "teste"')
+    return _com_driver(url)
+
+
 @pytest.fixture
 def SessionTeste():
-    """Fábrica de sessões para um banco SQLite NOVO, em memória (":memory:")."""
-    # StaticPool faz todas as conexões enxergarem o mesmo banco, senão cada
-    # conexão teria um banco vazio diferente.
-    engine = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    """Fábrica de sessões para um banco NOVO e vazio (SQLite em memória, ou o PostgreSQL de teste)."""
+    url = url_do_banco_de_teste()
+    if url:
+        engine = create_engine(url)
+        Base.metadata.drop_all(bind=engine)  # sobra de um teste interrompido
+    else:
+        # StaticPool faz todas as conexões enxergarem o mesmo banco, senão cada
+        # conexão teria um banco vazio diferente.
+        engine = create_engine(
+            "sqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
     Base.metadata.create_all(bind=engine)
     yield sessionmaker(bind=engine, autoflush=False)
     Base.metadata.drop_all(bind=engine)
+    engine.dispose()
 
 
 @pytest.fixture

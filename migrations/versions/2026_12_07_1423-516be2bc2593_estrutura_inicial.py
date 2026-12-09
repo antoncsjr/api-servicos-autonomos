@@ -123,4 +123,10 @@ def downgrade() -> None:
 
     op.drop_table('usuarios')
     op.drop_table('categorias')
+    # No PostgreSQL o enum é um TIPO do banco, que fica para trás quando a tabela
+    # é apagada (e atrapalharia recriá-la). No SQLite não faz nada.
+    sa.Enum(name='tipousuario').drop(op.get_bind(), checkfirst=True)
+    sa.Enum(name='unidadepreco').drop(op.get_bind(), checkfirst=True)
+    sa.Enum(name='statuspedido').drop(op.get_bind(), checkfirst=True)
+    sa.Enum(name='pontoforte').drop(op.get_bind(), checkfirst=True)
     # ### end Alembic commands ###
