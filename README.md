@@ -9,7 +9,7 @@ fotos de trabalhos feitos; o cliente encontra, faz o pedido e acompanha cada eta
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)
-![Testes](https://img.shields.io/badge/testes-704%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-722%20passando-brightgreen)
 [![CI](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml/badge.svg)](https://github.com/antoncsjr/api-servicos-autonomos/actions/workflows/testes.yml)
 ![LGPD](https://img.shields.io/badge/LGPD-Lei%2013.709%2F2018-blue)
 
@@ -133,7 +133,7 @@ python -m app.registro_acesso
 |---|---|
 | Linguagem | Python 3.12 |
 | Framework web | FastAPI (documentação interativa automática via OpenAPI/Swagger) |
-| Banco de dados | SQLite + SQLAlchemy 2.0 (ORM) + Alembic (migrations) |
+| Banco de dados | SQLite (desenvolvimento) e PostgreSQL (servidor) + SQLAlchemy 2.0 (ORM) + Alembic (migrations) |
 | Validação | Pydantic |
 | Autenticação | JWT (PyJWT) + bcrypt |
 | Testes | pytest + TestClient |
@@ -425,7 +425,7 @@ alembic downgrade -1
 alembic current
 ```
 
-Para usar outro banco (ex.: PostgreSQL), defina a variável de ambiente `DATABASE_URL`.
+No servidor, use o PostgreSQL: defina a variável de ambiente `DATABASE_URL` com o endereço dele (veja [como colocar no ar](docs/colocar-no-ar.md)).
 
 ## Backup
 
@@ -437,7 +437,7 @@ python -m app.backup --manter 30  # quantas cópias guardar (padrão: 14, apaga 
 O .zip tem o banco (copiado com segurança mesmo com a API rodando) e as pastas `uploads/` e `privado/`.
 Ele tem **todos os dados pessoais**: guarde num lugar só seu, nunca em pasta pública ou no Git
 (a pasta `backups/` já está no `.gitignore`). Para rodar todo dia, use o Agendador de Tarefas do
-Windows (instruções em [app/backup.py](app/backup.py)). No PostgreSQL, use `pg_dump`.
+Windows (instruções em [app/backup.py](app/backup.py)). No PostgreSQL, o mesmo comando usa o `pg_dump`.
 
 ## Testes
 
@@ -449,9 +449,17 @@ pytest -v
 Cada teste roda com um banco novo em memória, isolado dos outros e do banco de desenvolvimento.
 Os testes também conferem se as migrations estão em dia com os models.
 
+**No PostgreSQL (o banco do servidor):** com um PostgreSQL rodando, crie um banco só para os testes (o nome
+precisa ter "teste": cada teste apaga as tabelas dele) e aponte para ele:
+
+```powershell
+$env:TESTE_DATABASE_URL = "postgresql://usuario:senha@localhost:5432/homeinwork_teste"
+pytest -q
+```
+
 **No GitHub (CI):** a cada push na `main` (e em todo pull request), o GitHub Actions instala a API num
-Linux limpo e roda todos os testes (`.github/workflows/testes.yml`). O resultado aparece na aba **Actions**
-e no selo "CI" do topo deste README: ✅ passou, ❌ algo quebrou.
+Linux limpo e roda todos os testes duas vezes, no SQLite e num PostgreSQL 16 (`.github/workflows/testes.yml`).
+O resultado aparece na aba **Actions** e no selo "CI" do topo deste README: ✅ passou, ❌ algo quebrou.
 
 ## Estrutura do projeto
 
@@ -519,7 +527,8 @@ seed.py             -> popula o banco com dados de teste
 - [ ] Fotos de celular: suporte a HEIC e compressão automática
 - [x] Paginação das listas (rolagem infinita)
 - [x] Busca por distância (perto de mim, até X km), com localização aproximada (~1 km) que o profissional liga e desliga
-- [ ] PostgreSQL + deploy em nuvem com HTTPS (API acessível pelo celular)
+- [x] PostgreSQL (testado no CI)
+- [ ] Deploy em nuvem com HTTPS (API acessível pelo celular)
 - [x] App mobile (React Native com Expo), com modo escuro e rótulos para leitor de tela — Lei nº 13.146/2015
 - [x] Notificações push (novo pedido, pedido aceito...)
 - [ ] Pagamentos via intermediador, sem guardar dados de cartão (PCI-DSS)

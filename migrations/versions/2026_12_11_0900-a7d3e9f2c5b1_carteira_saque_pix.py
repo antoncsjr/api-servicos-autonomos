@@ -52,6 +52,9 @@ def downgrade() -> None:
     with op.batch_alter_table('saques', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_saques_usuario_id'))
     op.drop_table('saques')
+    # No PostgreSQL o enum é um TIPO do banco, que fica para trás quando a tabela
+    # é apagada (e atrapalharia recriá-la). No SQLite não faz nada.
+    sa.Enum(name='statussaque').drop(op.get_bind(), checkfirst=True)
     with op.batch_alter_table('usuarios', schema=None) as batch_op:
         batch_op.drop_column('pix_chave')
         batch_op.drop_column('pix_tipo')

@@ -27,11 +27,15 @@ Legenda: ✅ já está pronto no código · 🔧 falta fazer no código · 👤 
 - ✅ **Limite de tentativas no banco**, que funciona com vários processos.
 - ✅ **Relógio de fundo seguro com vários processos**: cada lembrete é "marcado" no banco antes de sair, então dois
   processos não mandam o mesmo aviso duas vezes.
-- 🔧 **PostgreSQL**. Hoje o banco é um arquivo SQLite, ótimo para testar e ruim para um servidor. Falta:
-  - adicionar o driver (`psycopg`) ao `requirements.txt`;
-  - rodar a suíte de testes e as migrações contra um PostgreSQL;
-  - trocar o backup: o `python -m app.backup` só sabe copiar SQLite. No PostgreSQL o backup é o `pg_dump`, ou o
-    backup automático da própria plataforma.
+- ✅ **PostgreSQL**. No computador o banco continua sendo o SQLite; no servidor, basta pôr o endereço do PostgreSQL
+  em `DATABASE_URL` (pode ser no formato `postgres://...` que a hospedagem dá: a API acrescenta o driver sozinha).
+  - As migrações rodam do zero no PostgreSQL, e voltam (downgrade) e refazem sem erro.
+  - A busca sem acento e a "perto de mim" usam funções SQL criadas pela migração (`app/funcoes_sql.py`), sem
+    precisar de extensão. Um teste confere que elas dão o mesmo resultado que a versão em Python.
+  - O GitHub Actions roda todos os testes duas vezes: no SQLite e num PostgreSQL 16.
+  - `python -m app.backup` usa o `pg_dump` (precisa do cliente do PostgreSQL no servidor). Muitas plataformas
+    também fazem backup automático do banco: vale ligar os dois.
+  - Para rodar os testes no PostgreSQL no seu computador, veja "Testes" no README.
 - 🔧 **Fotos fora do disco do servidor**. As fotos ficam nas pastas `uploads/` (públicas) e `privado/` (contestações
   e pedidos). Muitas plataformas apagam o disco a cada atualização. Ou se usa um disco persistente (volume), ou um
   armazenamento de arquivos (Cloudflare R2, Amazon S3).

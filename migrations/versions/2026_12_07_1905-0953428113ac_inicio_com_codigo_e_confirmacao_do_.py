@@ -31,11 +31,18 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('contestado_em', sa.DateTime(), nullable=True))
         batch_op.add_column(sa.Column('motivo_contestacao', sa.Text(), nullable=True))
         batch_op.add_column(sa.Column('concluido_em', sa.DateTime(), nullable=True))
-        batch_op.add_column(sa.Column('concluido_automaticamente', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('concluido_automaticamente', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.alter_column('status',
                existing_type=sa.VARCHAR(length=12),
                type_=sa.Enum('PENDENTE', 'ACEITO', 'RECUSADO', 'EM_ANDAMENTO', 'AGUARDANDO_CONFIRMACAO', 'EM_DISPUTA', 'CONCLUIDO', 'CANCELADO', name='statuspedido'),
                existing_nullable=False)
+
+    # No PostgreSQL o enum é um TIPO do banco, e o alter_column acima não muda os
+    # valores dele: cada valor novo precisa ser acrescentado. (No SQLite não precisa.)
+    # O PostgreSQL não deixa tirar valor de um enum, então o downgrade não os remove.
+    if op.get_bind().dialect.name == 'postgresql':
+        op.execute("ALTER TYPE statuspedido ADD VALUE IF NOT EXISTS 'AGUARDANDO_CONFIRMACAO' BEFORE 'CONCLUIDO'")
+        op.execute("ALTER TYPE statuspedido ADD VALUE IF NOT EXISTS 'EM_DISPUTA' BEFORE 'CONCLUIDO'")
 
     # ### end Alembic commands ###
 

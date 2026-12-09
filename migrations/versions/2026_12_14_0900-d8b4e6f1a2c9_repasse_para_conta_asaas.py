@@ -34,6 +34,9 @@ STATUS_REPASSE = sa.Enum('ENVIANDO', 'FEITO', 'FALHOU', 'VERIFICAR', name='statu
 
 
 def upgrade() -> None:
+    # No PostgreSQL o enum é um TIPO do banco, criado antes da coluna que o usa
+    # (no SQLite não faz nada: lá o enum é só um texto com CHECK).
+    STATUS_REPASSE.create(op.get_bind(), checkfirst=True)
     with op.batch_alter_table('usuarios', schema=None) as batch_op:
         batch_op.add_column(sa.Column('asaas_conta_id', sa.String(length=60), nullable=True))
         batch_op.add_column(sa.Column('asaas_wallet_id', sa.String(length=60), nullable=True))
@@ -53,6 +56,9 @@ def upgrade() -> None:
     with op.batch_alter_table('saques', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_saques_usuario_id'))
     op.drop_table('saques')
+    # No PostgreSQL o enum é um TIPO do banco, que fica para trás quando a tabela
+    # é apagada (e atrapalharia recriá-la). No SQLite não faz nada.
+    sa.Enum(name='statussaque').drop(op.get_bind(), checkfirst=True)
 
 
 def downgrade() -> None:
@@ -83,6 +89,7 @@ def downgrade() -> None:
         batch_op.drop_column('repasse_motivo')
         batch_op.drop_column('repasse_id_externo')
         batch_op.drop_column('repasse_status')
+    STATUS_REPASSE.drop(op.get_bind(), checkfirst=True)
 
     with op.batch_alter_table('usuarios', schema=None) as batch_op:
         batch_op.add_column(sa.Column('pix_tipo', sa.String(length=10), nullable=True))
