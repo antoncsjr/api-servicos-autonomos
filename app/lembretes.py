@@ -164,14 +164,18 @@ def enviar_lembretes_de_avaliar(db: Session, agora: datetime | None = None) -> i
 
 
 def rodar_uma_vez(db: Session) -> None:
-    """Uma volta do relógio: prazos vencidos, lembretes, e faxina das tentativas velhas."""
+    """Uma volta do relógio: prazos vencidos, lembretes, e faxina (tentativas e registros de acesso velhos)."""
     from app import limite
+    from app.registro_acesso import apagar_registros_antigos
     from app.routers.pedidos import concluir_prazos_vencidos  # aqui dentro: evita import circular
 
     concluir_prazos_vencidos(db)
     enviar_lembretes(db)
     enviar_lembretes_de_avaliar(db)
     limite.apagar_antigas(db)
+    # Marco Civil: guardar 6 meses; LGPD: não guardar além disso. Num servidor de
+    # hospedagem não há agendador (cron), então a faxina mora aqui no relógio.
+    apagar_registros_antigos(db)
 
 
 # ---------------------------------------------------------------------------

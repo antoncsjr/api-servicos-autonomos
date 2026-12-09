@@ -15,7 +15,8 @@ fica fora do sistema de dependências do FastAPI, e aí os testes não conseguir
 trocar o banco verdadeiro pelo banco de teste.
 
 LIMPEZA
-Rode periodicamente (ex.: uma vez por dia, agendado no servidor):
+Roda sozinha no relógio da API (lembretes.rodar_uma_vez), sem agendador no servidor.
+Para rodar na mão:
     python -m app.registro_acesso
 """
 import logging
