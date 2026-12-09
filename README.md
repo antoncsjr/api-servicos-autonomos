@@ -380,13 +380,16 @@ uvicorn app.main:app --reload --reload-dir app
 ```
 
 Em desenvolvimento, os e-mails (ex.: código de "esqueci minha senha") aparecem no **terminal** do uvicorn.
+Para mandar de verdade, use `EMAIL_MODO=smtp` com os dados SMTP do seu serviço de envio (Brevo, Amazon SES,
+Resend...): `SMTP_HOST`, `SMTP_PORTA` (587 ou 465), `SMTP_USUARIO`, `SMTP_SENHA` e `EMAIL_REMETENTE`
+(de um domínio verificado no serviço, senão cai no spam). A conexão é sempre criptografada.
 
 As configurações podem ficar num arquivo **`.env`** na pasta da API (veja `.env.exemplo`); ele fica só no seu
 computador. Uma variável definida no sistema vale mais que a do arquivo.
 
 **Em produção**, defina `AMBIENTE=producao` e as variáveis `SECRET_KEY` (32+ caracteres aleatórios),
 `PROVEDOR_PAGAMENTO` (com Asaas: `ASAAS_API_KEY`, `ASAAS_AMBIENTE=producao` e `ASAAS_WEBHOOK_TOKEN`),
-`EMAIL_MODO` e `PROXIES_CONFIAVEIS` (IPs do seu proxy, ou `nenhum`). Se alguma ainda estiver com o valor de exemplo, a API **não inicia** e diz o que falta.
+`EMAIL_MODO` (com `smtp`: os dados do SMTP), `LIMITE_ARMAZEM=banco` (o padrão) e `PROXIES_CONFIAVEIS` (IPs do seu proxy, ou `nenhum`). Se alguma ainda estiver com o valor de exemplo, a API **não inicia** e diz o que falta.
 Opcional: `URL_PUBLICA_API` (endereço público fixo usado nos links que a API monta).
 Relógio da API (lembretes de horário e de avaliar, prazo de confirmação): ligado por padrão (`LEMBRETES_ATIVOS=0` desliga; `LEMBRETES_INTERVALO_SEGUNDOS`, padrão 60, é de quanto em quanto tempo a API confere). Com mais de um servidor rodando, não há aviso repetido: cada lembrete é marcado no pedido antes de sair.
 
@@ -454,7 +457,7 @@ app/
   routers/privacidade.py -> direitos do titular (LGPD)
   registro_acesso.py -> registro de acessos e limpeza (Marco Civil)
   limite.py         -> limite de tentativas (login, cadastro, senha, denúncias)
-  email.py          -> envio de e-mails (no desenvolvimento, só mostra no terminal)
+  email.py          -> envio de e-mails (terminal no desenvolvimento, SMTP de verdade)
   agenda.py         -> horários livres da agenda (sem choque com outros pedidos)
   cidades.py        -> cidades do IBGE e filtro "mora ou atende nesta cidade"
   routers/          -> endpoints separados por assunto
