@@ -719,6 +719,20 @@ class AssuntoChamado(str, enum.Enum):
     OUTRO = "outro"
 
 
+class TentativaLimite(Base):
+    """
+    Uma tentativa contada pelo limite contra abuso (app/limite.py): login errado,
+    cadastro, denúncia... A chave diz a ação e de quem (ex.: "login-email:ana@x.com"
+    ou "cadastro-ip:200.1.2.3"). Fica no banco para todos os processos da API
+    contarem juntos. O relógio apaga as de mais de 1 dia: não guardamos à toa.
+    """
+    __tablename__ = "tentativas_limite"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chave: Mapped[str] = mapped_column(String(200), index=True)
+    momento: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
 class Chamado(Base):
     """
     "Fale com a gente": uma mensagem para a equipe, e a resposta dela.

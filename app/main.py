@@ -14,7 +14,8 @@ from pathlib import Path
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import config, lembretes
+from app import config, lembretes, limite
+from app.database import SessionLocal
 from app.protecao import CabecalhosDeSeguranca, IpRealAtrasDoProxy, LimiteDeCorpo
 from app.registro_acesso import registrar_acesso
 from app.routers import (
@@ -31,7 +32,8 @@ if _problemas:
 
 @asynccontextmanager
 async def ciclo_de_vida(_app):
-    """O que roda quando a API liga e desliga: o relógio dos lembretes de horário."""
+    """O que roda quando a API liga e desliga: limites contra abuso e o relógio."""
+    limite.configurar(config.LIMITE_ARMAZEM, SessionLocal)
     lembretes.iniciar_relogio()
     yield
     lembretes.parar_relogio()

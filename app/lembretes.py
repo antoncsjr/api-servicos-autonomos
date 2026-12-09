@@ -164,12 +164,14 @@ def enviar_lembretes_de_avaliar(db: Session, agora: datetime | None = None) -> i
 
 
 def rodar_uma_vez(db: Session) -> None:
-    """Uma volta do relógio: prazos vencidos, lembretes de horário e de avaliar."""
+    """Uma volta do relógio: prazos vencidos, lembretes, e faxina das tentativas velhas."""
+    from app import limite
     from app.routers.pedidos import concluir_prazos_vencidos  # aqui dentro: evita import circular
 
     concluir_prazos_vencidos(db)
     enviar_lembretes(db)
     enviar_lembretes_de_avaliar(db)
+    limite.apagar_antigas(db)
 
 
 # ---------------------------------------------------------------------------
