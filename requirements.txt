@@ -11,3 +11,5 @@ httpx==0.28.*
 # Driver do PostgreSQL (o banco do servidor). O "binary" já vem compilado:
 # não precisa instalar nada além do pip.
 psycopg[binary]==3.3.*
+# Fotos na nuvem (ARMAZEM_FOTOS=s3): fala com Amazon S3, Cloudflare R2 e parecidos
+boto3==1.*

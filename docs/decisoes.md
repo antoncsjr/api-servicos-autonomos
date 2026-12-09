@@ -184,3 +184,17 @@ gravando ao mesmo tempo. Sem depender de extensão (como `unaccent`), o banco fu
 
 **Implica:** o que funciona num banco pode falhar no outro (tipos enum, booleanos, funções). Por isso o CI roda
 todos os testes nos dois, e um teste confere que as funções dão o mesmo resultado no Python e no SQL.
+
+### 19. Fotos na nuvem, mas sempre entregues pela API
+
+**O que:** no servidor, as fotos ficam num balde S3 **privado** (`app/armazem.py`). Quem entrega a foto é sempre a
+API, pelo mesmo endereço de antes (`/uploads/...` para as públicas e as rotas com login para as privadas).
+
+**Por que:**
+- O disco de muitas hospedagens é apagado a cada atualização, e com vários servidores cada um teria fotos diferentes.
+- Com um balde público, bastaria descobrir o nome de uma foto privada para ver a casa de alguém. Com a API no meio,
+  as regras de acesso continuam num lugar só, e trocar de nuvem não muda nada no app nem no banco.
+
+**Implica:** a foto passa pela API, que gasta um pouco de banda. As fotos públicas saem com cache de 1 ano
+(`immutable`), então o celular só baixa uma vez. Se um dia o tráfego crescer, dá para pôr uma CDN na frente das
+públicas.

@@ -2,11 +2,13 @@
 Envio e remoção de imagens.
 
 Dois tipos de foto, com regras de acesso DIFERENTES:
-- PÚBLICAS (pasta uploads/): fotos de trabalhos e foto de perfil. Qualquer um
-  vê, pelo endereço /uploads/<arquivo>. É a vitrine do prestador.
-- PRIVADAS (pasta privado/): fotos de uma contestação. Mostram o interior da
+- PÚBLICAS: fotos de trabalhos e foto de perfil. Qualquer um vê, pelo endereço
+  /uploads/<arquivo>. É a vitrine do prestador.
+- PRIVADAS: fotos do pedido, do chat e da contestação. Mostram o interior da
   casa de alguém, então NÃO ficam num endereço público: só saem por uma rota
   que exige login e confere se a pessoa participa do pedido.
+
+ONDE ficam (pastas do disco ou nuvem) é decidido em app/armazem.py.
 
 As regras de validação (tipo e tamanho) são as mesmas para as duas: escritas
 uma vez só, uma correção vale para todas.
@@ -23,12 +25,15 @@ POR QUE A FOTO É "REDESENHADA" (Pillow) ANTES DE SER GUARDADA?
    derrubariam o servidor: há um limite de pixels.
 """
 import io
+import re
 import uuid
 from pathlib import Path
 
-from fastapi import HTTPException, UploadFile, status
+from fastapi import HTTPException, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+from app.armazem import armazem_atual
 
 PASTA_UPLOADS = Path("uploads")
 PASTA_PRIVADA = Path("privado")
@@ -96,37 +101,56 @@ async def ler_imagem(arquivo: UploadFile) -> tuple[bytes, str]:
     return await run_in_threadpool(_limpar_imagem, conteudo)
 
 
-def _gravar(pasta: Path, conteudo: bytes, extensao: str) -> str:
+# Todo nome de foto é gerado por nós: 32 letras/números do uuid + extensão.
+# Qualquer outro nome pedido (ex.: "../../.env") nem chega perto do armazém.
+NOME_VALIDO = re.compile(r"[0-9a-f]{32}\.(jpg|png|webp)")
+TIPO_DO_CONTEUDO = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+
+
+def _gravar(tipo: str, conteudo: bytes, extensao: str) -> str:
     # Nome aleatório (uuid) em vez do nome original: evita nomes repetidos e
     # nomes maliciosos como "../../arquivo"
-    pasta.mkdir(exist_ok=True)
     nome_arquivo = f"{uuid.uuid4().hex}{extensao}"
-    (pasta / nome_arquivo).write_bytes(conteudo)
+    armazem_atual().gravar(tipo, nome_arquivo, conteudo)
     return nome_arquivo
 
 
 async def salvar_imagem(arquivo: UploadFile) -> str:
-    """Foto PÚBLICA: grava em uploads/ e devolve o caminho público dela."""
+    """Foto PÚBLICA: grava e devolve o caminho público dela ("/uploads/<nome>")."""
     conteudo, extensao = await ler_imagem(arquivo)
-    return f"/uploads/{_gravar(PASTA_UPLOADS, conteudo, extensao)}"
+    nome = await run_in_threadpool(_gravar, "publico", conteudo, extensao)  # na nuvem, gravar demora
+    return f"/uploads/{nome}"
 
 
-def salvar_imagem_privada(conteudo: bytes, extensao: str) -> str:
-    """Foto PRIVADA (já validada por ler_imagem): grava em privado/ e devolve só o nome."""
-    return _gravar(PASTA_PRIVADA, conteudo, extensao)
+async def salvar_imagem_privada(conteudo: bytes, extensao: str) -> str:
+    """Foto PRIVADA (já validada por ler_imagem): grava e devolve só o nome."""
+    return await run_in_threadpool(_gravar, "privado", conteudo, extensao)  # na nuvem, gravar demora
 
 
-def caminho_privado(nome: str) -> Path:
-    """Onde está a foto privada no disco. Path(...).name ignora qualquer pasta no nome."""
-    return PASTA_PRIVADA / Path(nome).name
+def _nome(caminho: str) -> str:
+    """"/uploads/abc.jpg" -> "abc.jpg". Path(...).name ignora qualquer pasta no nome."""
+    return Path(caminho).name
+
+
+def entregar_foto(tipo: str, caminho: str | None, cache: str) -> Response:
+    """
+    Devolve a foto para quem pediu, ou 404. Quem chama já conferiu se a pessoa
+    PODE ver a foto (as privadas, só quem participa do pedido ou a equipe).
+    """
+    nome = _nome(caminho or "")
+    conteudo = armazem_atual().ler(tipo, nome) if NOME_VALIDO.fullmatch(nome) else None
+    if conteudo is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
+    return Response(conteudo, media_type=TIPO_DO_CONTEUDO[Path(nome).suffix],
+                    headers={"Cache-Control": cache})
 
 
 def apagar_imagem(caminho: str | None) -> None:
-    """Apaga uma foto PÚBLICA do disco."""
+    """Apaga uma foto PÚBLICA."""
     if caminho:
-        (PASTA_UPLOADS / Path(caminho).name).unlink(missing_ok=True)
+        armazem_atual().apagar("publico", _nome(caminho))
 
 
 def apagar_imagem_privada(nome: str | None) -> None:
     if nome:
-        caminho_privado(nome).unlink(missing_ok=True)
+        armazem_atual().apagar("privado", _nome(nome))

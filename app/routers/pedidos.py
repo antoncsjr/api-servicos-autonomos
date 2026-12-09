@@ -22,7 +22,7 @@ import secrets
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, object_session
 
@@ -489,10 +489,10 @@ async def conferir_texto_e_fotos(
     return texto, [await arquivos.ler_imagem(foto) for foto in fotos]
 
 
-def guardar_fotos(pedido: models.Pedido, imagens: list[tuple[bytes, str]], lado: str) -> None:
+async def guardar_fotos(pedido: models.Pedido, imagens: list[tuple[bytes, str]], lado: str) -> None:
     for conteudo, extensao in imagens:
         pedido.fotos_contestacao.append(
-            models.FotoContestacao(arquivo=arquivos.salvar_imagem_privada(conteudo, extensao), lado=lado)
+            models.FotoContestacao(arquivo=await arquivos.salvar_imagem_privada(conteudo, extensao), lado=lado)
         )
 
 
@@ -530,7 +530,7 @@ async def contestar(
         motivo, fotos, minimo_fotos=1,
         pedido_de_mais_texto="Explique melhor o problema: o que não foi feito ou ficou errado, e como está agora",
     )
-    guardar_fotos(pedido, imagens, lado="cliente")
+    await guardar_fotos(pedido, imagens, lado="cliente")
     pedido.status = models.StatusPedido.EM_DISPUTA
     pedido.motivo_contestacao = motivo
     pedido.contestado_em = agora_utc()
@@ -572,7 +572,7 @@ async def responder_contestacao(
         resposta, fotos, minimo_fotos=0,
         pedido_de_mais_texto="Explique melhor a sua versão: o que foi feito e por que está certo",
     )
-    guardar_fotos(pedido, imagens, lado="prestador")
+    await guardar_fotos(pedido, imagens, lado="prestador")
     pedido.resposta_contestacao = resposta
     pedido.respondido_em = agora_utc()
     db.commit()
@@ -611,13 +611,13 @@ async def mandar_fotos_do_pedido(
     # Confere TODAS antes de gravar: se a 2ª for inválida, nenhuma fica no disco
     imagens = [await arquivos.ler_imagem(f) for f in fotos]
     for conteudo, extensao in imagens:
-        pedido.fotos.append(models.FotoPedido(arquivo=arquivos.salvar_imagem_privada(conteudo, extensao)))
+        pedido.fotos.append(models.FotoPedido(arquivo=await arquivos.salvar_imagem_privada(conteudo, extensao)))
     db.commit()
     db.refresh(pedido)
     return para_resposta(pedido, cliente)
 
 
-@router.get("/{pedido_id}/fotos/{foto_id}", response_class=FileResponse)
+@router.get("/{pedido_id}/fotos/{foto_id}", response_class=Response)
 def ver_foto_do_pedido(
     pedido_id: int,
     foto_id: int,
@@ -629,13 +629,10 @@ def ver_foto_do_pedido(
     foto = db.get(models.FotoPedido, foto_id)
     if foto is None or foto.pedido_id != pedido.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
-    caminho = arquivos.caminho_privado(foto.arquivo)
-    if not caminho.exists():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
-    return FileResponse(caminho, headers={"Cache-Control": "private, max-age=3600"})
+    return arquivos.entregar_foto("privado", foto.arquivo, cache="private, max-age=3600")
 
 
-@router.get("/{pedido_id}/contestacao/fotos/{foto_id}", response_class=FileResponse)
+@router.get("/{pedido_id}/contestacao/fotos/{foto_id}", response_class=Response)
 def ver_foto_da_contestacao(
     pedido_id: int,
     foto_id: int,
@@ -651,11 +648,8 @@ def ver_foto_da_contestacao(
     foto = db.get(models.FotoContestacao, foto_id)
     if foto is None or foto.pedido_id != pedido.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
-    caminho = arquivos.caminho_privado(foto.arquivo)
-    if not caminho.exists():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto não encontrada")
     # "private": o celular pode guardar em cache, mas nenhum servidor no meio do caminho
-    return FileResponse(caminho, headers={"Cache-Control": "private, max-age=3600"})
+    return arquivos.entregar_foto("privado", foto.arquivo, cache="private, max-age=3600")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,8 @@ O que vai no .zip:
     PostgreSQL -> banco.dump, pelo pg_dump (precisa estar instalado no servidor;
                   se não estiver no PATH, diga onde com a variável PG_DUMP).
                   Para restaurar: pg_restore --clean --no-owner -d <endereço> banco.dump
-- as pastas uploads/ (fotos públicas) e privado/ (fotos de pedidos e disputas).
+- as fotos, nas pastas uploads/ (públicas) e privado/ (pedidos, chat e disputas)
+  do .zip. Com ARMAZEM_FOTOS=s3, elas são baixadas da nuvem (app/armazem.py).
 
 LGPD: o backup tem TODOS os dados pessoais. Guarde num lugar só seu (HD
 externo, nuvem com senha forte e verificação em duas etapas), nunca em pasta
@@ -37,7 +38,7 @@ from pathlib import Path
 
 from sqlalchemy.engine import make_url
 
-from app.arquivos import PASTA_PRIVADA, PASTA_UPLOADS
+from app.armazem import ArmazemPasta, ArmazemS3, armazem_atual
 from app.database import DATABASE_URL
 
 PASTA_BACKUPS = Path("backups")
@@ -111,7 +112,7 @@ def copiar_banco(url: str, pasta: Path) -> Path:
 def fazer_backup(
     url: str = DATABASE_URL,
     destino: Path = PASTA_BACKUPS,
-    pastas: tuple[Path, ...] = (PASTA_UPLOADS, PASTA_PRIVADA),
+    armazem: ArmazemPasta | ArmazemS3 | None = None,
     manter: int = MANTER_PADRAO,
     agora: datetime | None = None,
 ) -> Path:
@@ -128,11 +129,12 @@ def fazer_backup(
         provisorio = arquivo_zip.with_suffix(".parcial")
         with zipfile.ZipFile(provisorio, "w", compression=zipfile.ZIP_DEFLATED) as zipado:
             zipado.write(copia, copia.name)
-            for pasta in pastas:
-                if pasta.is_dir():
-                    for foto in sorted(pasta.rglob("*")):
-                        if foto.is_file():
-                            zipado.write(foto, Path(pasta.name) / foto.relative_to(pasta))
+            armazem = armazem or armazem_atual()
+            for tipo, pasta_no_zip in (("publico", "uploads"), ("privado", "privado")):
+                for nome in armazem.listar(tipo):
+                    conteudo = armazem.ler(tipo, nome)
+                    if conteudo is not None:  # apagada enquanto o backup rodava
+                        zipado.writestr(f"{pasta_no_zip}/{nome}", conteudo)
         provisorio.replace(arquivo_zip)
 
     apagar_antigos(destino, manter)

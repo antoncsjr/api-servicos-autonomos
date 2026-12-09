@@ -3,3 +3,5 @@
 -r requirements.txt
 pytest==8.*
 httpx==0.28.*
+# S3 "de mentira" para testar as fotos na nuvem sem conta nenhuma
+moto[s3]==5.*
