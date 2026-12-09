@@ -62,4 +62,5 @@ def test_producao_configurada_liga(monkeypatch):
     monkeypatch.setattr(config, "PROVEDOR_PAGAMENTO", "mercadopago")
     monkeypatch.setattr(config, "EMAIL_MODO", "resend")
     monkeypatch.setattr(config, "_PROXIES", "127.0.0.1")
+    monkeypatch.setattr(config, "LIMITE_ARMAZEM", "banco")  # os testes usam "memoria"
     assert config.problemas_de_producao() == []

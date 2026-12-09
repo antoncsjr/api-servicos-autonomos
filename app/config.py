@@ -141,6 +141,9 @@ PUSH_ATIVO = os.getenv("PUSH_ATIVO", "1") == "1"
 # Lembretes de horário (véspera e 1 hora antes do serviço): a API confere de
 # minuto em minuto se há algum para mandar. 0 desliga (os testes desligam).
 LEMBRETES_ATIVOS = os.getenv("LEMBRETES_ATIVOS", "1") == "1"
+# Onde o limite de tentativas (app/limite.py) guarda as contagens:
+# "banco" (padrão: vale para todos os processos da API) ou "memoria" (testes).
+LIMITE_ARMAZEM = os.getenv("LIMITE_ARMAZEM", "banco")
 LEMBRETES_INTERVALO_SEGUNDOS = int(os.getenv("LEMBRETES_INTERVALO_SEGUNDOS", "60"))
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 # Opcional: se ligar a "segurança de push" no painel da Expo, coloque o token aqui
@@ -191,6 +194,9 @@ def problemas_de_producao() -> list[str]:
         problemas.append("PAGAMENTO_WEBHOOK_SEGREDO não configurado")
     if EMAIL_MODO == "terminal":
         problemas.append("EMAIL_MODO ainda é \"terminal\" (os e-mails não sairiam de verdade)")
+    if LIMITE_ARMAZEM != "banco":
+        # Com vários processos, cada um contaria na própria memória: o limite afrouxa
+        problemas.append("LIMITE_ARMAZEM não é \"banco\" (o limite de tentativas não valeria entre processos)")
     if _PROXIES is None:
         # Esquecer disto faria o registro do Marco Civil guardar o IP do proxy, não o do cliente
         problemas.append("PROXIES_CONFIAVEIS não configurado (IPs do seu proxy, ou \"nenhum\")")
