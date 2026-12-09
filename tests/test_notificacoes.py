@@ -220,3 +220,19 @@ def test_exportar_inclui_os_avisos(client, pedido, prestador_logado):
     exportado = client.get("/me/exportar", headers=headers).json()
     assert [a["tipo"] for a in exportado["avisos_recebidos"]] == ["novo_pedido"]
     assert exportado["celulares_com_notificacao"] == 1
+
+
+def test_avisos_nao_lidos_por_pedido(client, pedido, prestador_logado, cliente_logado):
+    """Para a bolinha da aba Serviços: quantos avisos de cada pedido, sem os de mensagem."""
+    _, h_prestador = prestador_logado
+    _, h_cliente = cliente_logado
+    assert mudar_status(client, pedido["id"], "aceito", h_prestador).status_code == 200
+    client.post(f"/pedidos/{pedido['id']}/mensagens", json={"texto": "Oi, tudo certo?"}, headers=h_prestador)
+
+    dados = client.get("/me/notificacoes/nao-lidas", headers=h_cliente).json()
+    assert dados["total"] == 2  # o sininho conta tudo: "aceito" e "mensagem nova"
+    assert dados["por_pedido"] == [{"pedido_id": pedido["id"], "quantidade": 1}]  # só o "aceito"
+
+    # Abrir o pedido marca os avisos dele como lidos: a bolinha some
+    client.post("/me/notificacoes/lidas", json={"pedido_id": pedido["id"]}, headers=h_cliente)
+    assert client.get("/me/notificacoes/nao-lidas", headers=h_cliente).json()["por_pedido"] == []
