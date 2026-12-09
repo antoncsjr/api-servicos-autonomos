@@ -1,0 +1,20 @@
+# O que NÃO entra na imagem. Além de deixar a imagem menor, impede que dados
+# pessoais e chaves vão parar dentro dela (e de lá para o registro de imagens).
+.env
+.env.*
+!.env.exemplo
+*.db
+uploads/
+privado/
+backups/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.github/
+.vscode/
+tests/
+docs/
+node_modules/
+package-lock.json

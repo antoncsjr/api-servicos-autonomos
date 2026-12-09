@@ -44,8 +44,17 @@ Legenda: ✅ já está pronto no código · 🔧 falta fazer no código · 👤 
   - preencher `S3_BALDE`, `S3_ENDERECO`, `S3_REGIAO`, `S3_CHAVE_ID` e `S3_CHAVE_SECRETA` (veja a tabela abaixo);
   - o Cloudflare R2 não cobra pela saída de dados e tem 10 GB grátis por mês: um bom começo.
   - Num servidor com disco permanente (VPS), `ARMAZEM_FOTOS=pasta` também serve.
-- 🔧 **Arquivo de execução do servidor**: o comando que a plataforma roda, por exemplo
-  `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 2`.
+- ✅ **Arquivo de execução do servidor**: `python -m app.servidor` (`app/servidor.py`). Ele confere a configuração,
+  atualiza o banco (uma vez só, antes de ligar) e liga a API em vários processos, na porta `PORT`, com
+  `WEB_CONCURRENCY` processos (padrão 2). A hospedagem acha o comando sozinha:
+  - **`Dockerfile`**: Railway, Render, Fly.io ou servidor próprio. A API roda sem ser administradora da caixa, e a
+    imagem já vem com o `pg_dump` do backup. O `.dockerignore` impede que `.env`, bancos e fotos entrem na imagem.
+  - **`Procfile`**: para quem roda Python direto (`web: python -m app.servidor`).
+  - O GitHub Actions monta a imagem a cada push, liga a API dentro dela e confere `/saude`.
+- ✅ **`GET /saude`**: responde `{"status": "ok"}` (ou 503 se o banco cair). É o que a hospedagem consulta para
+  saber se a versão nova ligou, e o que o monitor de "fora do ar" deve chamar. Não entra no registro de acessos.
+- ✅ **Faxina automática**: os registros de acesso com mais de 6 meses são apagados pelo relógio da própria API.
+  Não precisa de agendador (cron) no servidor.
 
 ## 3. Variáveis de ambiente no servidor
 
@@ -105,6 +114,6 @@ Para gerar um valor aleatório:
 
 - [ ] **Backup automático diário**, e um teste de restaurar o backup (backup que nunca foi restaurado não é backup).
 - [ ] **Monitoramento de erros** (Sentry ou parecido), para saber de um erro antes do usuário reclamar.
-- [ ] **Aviso de "fora do ar"** (UptimeRobot ou parecido), que chama `GET /privacidade` a cada poucos minutos.
+- [ ] **Aviso de "fora do ar"** (UptimeRobot ou parecido), que chama `GET /saude` a cada poucos minutos.
 - [ ] **Deploy automático**: push na `main` → GitHub Actions roda os testes → só se passarem, o servidor atualiza.
 - [ ] Promover a primeira pessoa da equipe: `python -m app.equipe promover <e-mail>`, rodado no servidor.

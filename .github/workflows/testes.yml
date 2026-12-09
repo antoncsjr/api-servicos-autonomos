@@ -92,3 +92,34 @@ jobs:
 
       - name: Rodar os testes no PostgreSQL
         run: pytest -q
+
+  # Monta a imagem do Dockerfile (a mesma que a hospedagem vai montar), liga a
+  # API dentro dela e pergunta "está viva?". Pega erro de receita antes do deploy.
+  imagem-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Montar a imagem
+        run: docker build -t homeinwork-api .
+
+      - name: Ligar a API na imagem e conferir /saude
+        run: |
+          docker run -d --name api -p 8000:8000 \
+            -e LEMBRETES_ATIVOS=0 -e PUSH_ATIVO=0 \
+            -e DATABASE_URL=sqlite:////tmp/teste.db \
+            homeinwork-api
+          for tentativa in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/saude; then echo; echo "API no ar"; break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/saude
+          # A API roda sem ser administrador da caixa
+          test "$(docker exec api id -u)" = "10001"
+
+      - name: Mostrar o log da API (se algo deu errado)
+        if: failure()
+        run: docker logs api
