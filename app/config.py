@@ -57,6 +57,16 @@ MINUTOS_VALIDADE_CODIGO_EMAIL = 30
 # Como o e-mail sai: "terminal" = só aparece no terminal da API (para estudar, sem
 # conta em serviço de e-mail). Antes de lançar: um serviço como Resend ou Amazon SES.
 EMAIL_MODO = os.getenv("EMAIL_MODO", "terminal")
+# EMAIL_MODO="smtp": o e-mail sai por um serviço de envio (Brevo, Amazon SES,
+# Resend, Gmail...). Todos aceitam SMTP, então não precisamos de biblioteca de
+# nenhum deles. Os dados ficam no .env (a senha NUNCA vai para o código).
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORTA = int(os.getenv("SMTP_PORTA", "587"))
+SMTP_USUARIO = os.getenv("SMTP_USUARIO", "")
+SMTP_SENHA = os.getenv("SMTP_SENHA", "")
+# Quem aparece como remetente. O domínio precisa estar verificado no serviço
+# (registros SPF/DKIM), senão o e-mail cai no spam.
+EMAIL_REMETENTE = os.getenv("EMAIL_REMETENTE", "")
 
 # ---------- LGPD ----------
 # Versão atual dos Termos de Uso e da Política de Privacidade.
@@ -194,6 +204,13 @@ def problemas_de_producao() -> list[str]:
         problemas.append("PAGAMENTO_WEBHOOK_SEGREDO não configurado")
     if EMAIL_MODO == "terminal":
         problemas.append("EMAIL_MODO ainda é \"terminal\" (os e-mails não sairiam de verdade)")
+    if EMAIL_MODO == "smtp":
+        faltando = [nome for nome, valor in (
+            ("SMTP_HOST", SMTP_HOST), ("SMTP_USUARIO", SMTP_USUARIO),
+            ("SMTP_SENHA", SMTP_SENHA), ("EMAIL_REMETENTE", EMAIL_REMETENTE),
+        ) if not valor]
+        if faltando:
+            problemas.append(f"EMAIL_MODO é smtp, mas falta configurar: {', '.join(faltando)}")
     if LIMITE_ARMAZEM != "banco":
         # Com vários processos, cada um contaria na própria memória: o limite afrouxa
         problemas.append("LIMITE_ARMAZEM não é \"banco\" (o limite de tentativas não valeria entre processos)")
