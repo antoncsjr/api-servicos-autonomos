@@ -199,3 +199,10 @@ def test_pode_excluir_depois_de_cancelar_o_pedido(client, pedido, cliente_logado
     mudar_status(client, pedido["id"], "cancelado", headers)
 
     assert excluir_conta(client, headers).status_code == 204
+
+
+def test_politica_informa_a_transferencia_internacional(client):
+    """LGPD, art. 33: os servidores (nuvem, push da Expo) podem ficar fora do Brasil."""
+    pagina = client.get("/politica-de-privacidade").text
+    assert "Onde seus dados ficam" in pagina and "art. 33" in pagina
+    assert "onde_seus_dados_ficam" in client.get("/privacidade").json()["dados_coletados"]

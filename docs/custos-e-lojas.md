@@ -113,18 +113,17 @@ Em serviços baratos, quase toda a taxa vai para o Asaas. Antes de lançar, vale
 - ou se o mínimo sobe;
 - ou se o piloto aceita só Pix.
 
-### ⚠️ Problema a resolver antes de aceitar cartão
+### ✅ Cartão: resolvido (pendência 9)
 
-No Asaas, o dinheiro do **cartão só fica disponível 32 dias depois** do pagamento. Mas o Home In Work repassa ao
-profissional **assim que o pedido é concluído**, muitas vezes no mesmo dia. Hoje, nesse caso:
-1. o Asaas recusa o repasse por falta de saldo, e a API tenta de novo a cada minuto por até 32 dias;
-2. se a conta tiver saldo de Pix de **outros** pedidos, o repasse pode usar esse dinheiro, e ele faltaria se um desses
-   outros pedidos fosse devolvido.
-
-Caminhos possíveis:
-- (a) **piloto só com Pix e boleto**: a cobrança passa a oferecer só esses dois, e é o mais simples;
-- (b) **antecipação** no Asaas: o cartão cai antes, mas custa cerca de 1,25% ao mês;
-- (c) repassar pedidos de cartão **só depois que o dinheiro cair**, e avisar o profissional do prazo.
+No Asaas, o dinheiro do **cartão só fica disponível ~32 dias depois** do pagamento, mas o Home In Work repassa ao
+profissional **assim que o pedido é concluído**. Sem cuidado, o repasse usaria o saldo de **outros** pedidos.
+O que foi feito:
+- **Piloto sem cartão:** a cobrança sai como **boleto com QR Code Pix** (`ASAAS_FORMA_DE_PAGAMENTO=BOLETO`). Para o
+  QR Code Pix aparecer, **cadastre uma chave Pix na conta Asaas** e confira no sandbox. Alternativa: `PIX` (só Pix).
+  Para ligar o cartão no futuro: `UNDEFINED`.
+- **Trava do dinheiro:** antes de cada repasse, a API pergunta ao Asaas se o dinheiro **daquele** pedido já caiu na
+  conta. Se não caiu, o pagamento fica guardado e a API tenta de novo depois. Assim, nunca usa o dinheiro de um
+  pedido para pagar outro, mesmo se o cartão for ligado.
 
 ---
 
@@ -145,19 +144,19 @@ Caminhos possíveis:
 | Declaração de maior de 18 anos e aceite dos termos no cadastro | Cadastro |
 | Android 16 (API 36) e Xcode 26 | Expo SDK 58 + EAS Build |
 
-### ❌ Falta antes de enviar
+### Pendências antes de enviar (situação em 09/12/2026)
 
-| # | O que falta | Por quê | Tamanho |
+| # | Pendência | Por quê | Situação |
 |---|---|---|---|
-| 1 | **Identificador do app** em `app.json` (`ios.bundleIdentifier` e `android.package`, ex. `br.com.homeinwork.app`) | Sem ele não dá para gerar o app. Depois de publicado, não muda mais | pequeno, depende da sua escolha |
-| 2 | **Endereço da API** no `eas.json` (hoje `TROCAR-PELO-ENDERECO...`) | O app gerado não acharia o servidor | pequeno, depende da hospedagem |
-| 3 | **Filtro de palavras ofensivas** em textos públicos (avaliações, respostas, anúncios, bio) | A Apple (1.2) exige filtrar conteúdo ofensivo onde as pessoas publicam texto, além de denunciar e bloquear. Hoje não há filtro | médio |
-| 4 | **Transferência internacional na Política de Privacidade** | O push passa pelos EUA (Expo), e com o Railway o banco também fica lá. A LGPD (art. 33) exige informar | pequeno |
-| 5 | `supportsTablet: true` no iOS | A Apple testa no iPad e pede capturas de tela de iPad. Se o app não foi testado no iPad, é mais seguro desligar | pequeno |
-| 6 | Declarar que o app não usa criptografia especial (`usesNonExemptEncryption: false`) | Evita a pergunta de exportação a cada envio | pequeno |
-| 7 | Localização **aproximada** no pedido de permissão (Android: só a "aproximada"; iOS: precisão reduzida) | O app já arredonda para ~1 km, mas pede a precisa. Pedir só a aproximada combina com a Política e passa mais fácil na revisão | pequeno |
-| 8 | **Contas de teste** para a revisão da Apple e do Google, no servidor de verdade | A Apple recusa app que ela não consegue testar | depende do servidor no ar |
-| 9 | Decidir o caso do **cartão** (seção 4) | Repasse antes do dinheiro cair | decisão sua |
+| 1 | **Identificador do app** em `app.json` (`ios.bundleIdentifier` e `android.package`, ex. `br.com.homeinwork.app`) | Sem ele não dá para gerar o app. Depois de publicado, não muda mais | ✅ `br.com.homeinwork.app`. **Confira antes do primeiro envio:** não muda depois |
+| 2 | **Endereço da API** no `eas.json` (hoje `TROCAR-PELO-ENDERECO...`) | O app gerado não acharia o servidor | ✅ `api.homeinwork.com.br` e `api-testes.homeinwork.com.br`. 👤 Falta comprar o domínio e pôr a API no ar |
+| 3 | **Filtro de palavras ofensivas** em textos públicos (avaliações, respostas, anúncios, bio) | A Apple (1.2) exige filtrar conteúdo ofensivo onde as pessoas publicam texto, além de denunciar e bloquear. Hoje não há filtro | ✅ `app/moderacao.py`, nos textos públicos (o chat, que é privado, fica com a denúncia) |
+| 4 | **Transferência internacional na Política de Privacidade** | O push passa pelos EUA (Expo), e com o Railway o banco também fica lá. A LGPD (art. 33) exige informar | ✅ "Onde seus dados ficam" na Política (versão 2026-12-15) |
+| 5 | `supportsTablet: true` no iOS | A Apple testa no iPad e pede capturas de tela de iPad. Se o app não foi testado no iPad, é mais seguro desligar | ✅ Só iPhone (`supportsTablet: false`) |
+| 6 | Declarar que o app não usa criptografia especial (`usesNonExemptEncryption: false`) | Evita a pergunta de exportação a cada envio | ✅ `usesNonExemptEncryption: false` |
+| 7 | Localização **aproximada** no pedido de permissão (Android: só a "aproximada"; iOS: precisão reduzida) | O app já arredonda para ~1 km, mas pede a precisa. Pedir só a aproximada combina com a Política e passa mais fácil na revisão | ✅ Android sem a precisa; iPhone com precisão reduzida |
+| 8 | **Contas de teste** para a revisão da Apple e do Google, no servidor de verdade | A Apple recusa app que ela não consegue testar | ✅ `python -m app.contas_revisao` (rodar no servidor). 👤 Pôr as senhas no formulário das lojas |
+| 9 | Decidir o caso do **cartão** (seção 4) | Repasse antes do dinheiro cair | ✅ Boleto com Pix + trava do dinheiro (seção 4) |
 
 ### Formulários que você preenche nas lojas
 - **Google Play:** "Segurança dos dados", classificação etária (questionário IARC), público-alvo (18+), contato e link
