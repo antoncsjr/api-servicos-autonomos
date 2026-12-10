@@ -22,11 +22,11 @@ import secrets
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from fastapi.responses import Response
+from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, object_session
 
-from app import agenda, arquivos, config, models, notificacoes, schemas
+from app import agenda, arquivos, config, html_publico, models, notificacoes, recibos, schemas
 from app.database import get_db
 from app.dependencias import exigir_cadastro_completo, get_usuario_atual
 from app.pagamentos import calcular_valores, esta_pago, provedor_atual, sincronizar_pagamentos
@@ -103,6 +103,7 @@ def para_resposta(pedido: models.Pedido, usuario: models.Usuario) -> schemas.Ped
         resposta.reputacao_cliente = reputacao_do_cliente(object_session(pedido), pedido.cliente_id)
     else:
         resposta.nota_cliente = None  # o cliente não vê a nota que recebeu em cada pedido
+    resposta.recibo_disponivel = recibos.recibo_disponivel(pedido)
     return resposta
 
 
@@ -262,6 +263,32 @@ def ver_pedido(
     db: Session = Depends(get_db),
 ):
     return para_resposta(buscar_pedido_do_usuario(pedido_id, usuario, db), usuario)
+
+
+@router.get("/{pedido_id}/recibo", response_class=HTMLResponse)
+def ver_recibo(
+    pedido_id: int,
+    usuario: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    O recibo do serviço, em HTML (o app transforma em PDF no celular).
+    Só o cliente e o profissional do pedido, e só depois de concluído e liberado
+    (veja app/recibos.py).
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, usuario, db)
+    if not recibos.recibo_disponivel(pedido):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "O recibo fica pronto quando o serviço é concluído e o pagamento é liberado ao profissional",
+        )
+    corpo = recibos.montar_html(pedido, para_o_prestador=usuario.id == pedido.prestador_id)
+    return html_publico.pagina(
+        f"Recibo {recibos.numero_do_recibo(pedido)}", corpo,
+        cabeca_extra=f"<style>{recibos.ESTILO_RECIBO}</style>",
+        # Tem dados pessoais: nada de guardar em cache compartilhado
+        cache="private, no-store",
+    )
 
 
 @router.post("/{pedido_id}/arquivar", response_model=schemas.PedidoResposta)
