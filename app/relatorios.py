@@ -23,14 +23,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
+from app.marca import cabecalho_do_documento
 from app.recibos import BRASILIA, data_br, numero_do_recibo, reais
 
 MESES = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
          "agosto", "setembro", "outubro", "novembro", "dezembro")
 
 ESTILO_RELATORIO = """
-.relatorio h1{font-size:22px;margin:0}
-.sub{color:#5C6577;font-size:14px;margin:4px 0 18px}
 .resumo{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
 .caixa{flex:1;min-width:150px;background:#F4F5F8;border-radius:12px;padding:10px 12px}
 .caixa span{display:block;color:#5C6577;font-size:12px}.caixa b{font-size:18px}
@@ -118,9 +117,12 @@ def montar_html(relatorio: Relatorio, prestador: models.Usuario) -> str:
     else:
         tabela = '<p class="vazio">Nenhum serviço concluído e pago neste mês.</p>'
 
+    topo = cabecalho_do_documento(
+        f"Relatório de ganhos: {escape(relatorio.nome_do_mes)}",
+        f"{escape(prestador.nome)} · profissional autônomo · gerado em {escape(data_br(datetime.now()))}",
+    )
     return f"""<div class="cartao relatorio">
-<h1>Relatório de ganhos: {escape(relatorio.nome_do_mes)}</h1>
-<p class="sub">{escape(prestador.nome)} · profissional autônomo · gerado em {escape(data_br(datetime.now()))}</p>
+{topo}
 <div class="resumo">
 <div class="caixa"><span>Pago pelos clientes</span><b>{escape(reais(relatorio.total("valor")))}</b></div>
 <div class="caixa"><span>Taxa da plataforma</span><b>{escape(reais(relatorio.total("valor_taxa")))}</b></div>

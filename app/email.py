@@ -19,8 +19,9 @@ import smtplib
 import ssl
 import threading
 from email.message import EmailMessage
+from html import escape
 
-from app import config
+from app import config, marca
 
 log = logging.getLogger("home_in_work.email")
 
@@ -43,7 +44,30 @@ def montar_mensagem(para: str, assunto: str, texto: str) -> EmailMessage:
     mensagem["To"] = para
     mensagem["Subject"] = assunto
     mensagem.set_content(texto)  # texto simples (UTF-8): acentos chegam certos
+    # Versão "bonita", com a logo: o programa de e-mail mostra esta e, se não
+    # souber mostrar HTML, fica com o texto acima. A logo vai ANEXADA à mensagem
+    # (cid:logo), e não como link: aparece mesmo sem a pessoa liberar imagens
+    # da internet, e não denuncia a ninguém quando o e-mail foi aberto.
+    mensagem.add_alternative(versao_html(texto), subtype="html")
+    mensagem.get_payload()[1].add_related(marca.LOGO_PNG, "image", "png", cid="<logo>")
     return mensagem
+
+
+def versao_html(texto: str) -> str:
+    """O mesmo texto, com a logo e o nome em cima. escape(): nada do texto vira código."""
+    corpo = escape(texto).replace("\n", "<br>")
+    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;background:#F4F5F8;
+font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1B2230">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border-radius:16px">
+<tr><td style="background:#0F1E3D;border-radius:16px 16px 0 0;padding:14px 20px">
+<img src="cid:logo" width="40" height="40" alt="" style="vertical-align:middle;border-radius:10px">
+<span style="vertical-align:middle;color:#fff;font-size:20px;font-weight:700;margin-left:10px">home
+<span style="color:#E5A93B">in</span> work</span></td></tr>
+<tr><td style="padding:22px 24px;font-size:16px;line-height:1.55">{corpo}</td></tr>
+<tr><td style="padding:0 24px 20px;color:#8A92A3;font-size:12px">Home In Work · {marca.SLOGAN}</td></tr>
+</table></td></tr></table></body></html>"""
 
 
 def despachar(mensagem: EmailMessage) -> None:

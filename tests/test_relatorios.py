@@ -90,3 +90,9 @@ def test_mes_conta_no_horario_de_brasilia():
     inicio, fim = relatorios.limites_do_mes_em_utc(2026, 12)
     assert inicio == datetime(2026, 12, 1, 3, 0)
     assert fim == datetime(2027, 1, 1, 3, 0)
+
+
+def test_relatorio_tem_a_logo(client, prestador_logado):
+    _, headers = prestador_logado
+    html = pedir(client, headers).text
+    assert 'class="doc-marca"' in html and "data:image/png;base64," in html
