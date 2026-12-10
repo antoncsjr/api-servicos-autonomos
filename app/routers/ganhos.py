@@ -2,6 +2,7 @@
 Ganhos do profissional e a conta de recebimento dele.
 
 - GET  /me/ganhos             -> a receber, recebido no mês, últimos 6 meses e cada serviço pago
+- GET  /me/ganhos/relatorio   -> relatório do mês (página para PDF; .csv = planilha), veja app/relatorios.py
 - POST /me/conta-recebimento  -> abre a conta de recebimento (subconta no Asaas)
 
 Como o dinheiro chega: o cliente paga (fica RETIDO na conta do Home In Work), o
@@ -12,11 +13,12 @@ profissional vê o dinheiro e transfere para o banco pelo próprio Asaas.
 from datetime import datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import html_publico, models, relatorios, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.pagamentos import ErroProvedor, atualizar_repasses_pendentes, provedor_atual
@@ -89,6 +91,48 @@ def meus_ganhos(eu: models.Usuario = Depends(get_usuario_atual), db: Session = D
         meses=ganhos_por_mes(db, eu.id),
         repasses=[para_repasse_resposta(p) for p in repasses_de(db, eu.id)],
         conta_recebimento=conta_recebimento_de(eu),
+    )
+
+
+def _mes_valido(ano: int, mes: int) -> None:
+    hoje = datetime.now()
+    if (ano, mes) > (hoje.year, hoje.month):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Esse mês ainda não chegou")
+
+
+@router.get("/me/ganhos/relatorio", response_class=HTMLResponse)
+def relatorio_do_mes(
+    ano: int = Query(ge=2024, le=2100),
+    mes: int = Query(ge=1, le=12),
+    eu: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """O relatório do mês em HTML (o app transforma em PDF no celular). Só os SEUS ganhos."""
+    _mes_valido(ano, mes)
+    relatorio = relatorios.montar(db, eu.id, ano, mes)
+    return html_publico.pagina(
+        f"Ganhos de {relatorio.nome_do_mes}", relatorios.montar_html(relatorio, eu),
+        cabeca_extra=f"<style>{relatorios.ESTILO_RELATORIO}</style>",
+        cache="private, no-store",  # nomes de clientes e valores: nada de cache compartilhado
+    )
+
+
+@router.get("/me/ganhos/relatorio.csv")
+def relatorio_do_mes_planilha(
+    ano: int = Query(ge=2024, le=2100),
+    mes: int = Query(ge=1, le=12),
+    eu: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """O mesmo relatório, como planilha (CSV para o Excel em português)."""
+    _mes_valido(ano, mes)
+    relatorio = relatorios.montar(db, eu.id, ano, mes)
+    return Response(
+        relatorios.montar_csv(relatorio), media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="ganhos-{ano}-{mes:02d}.csv"',
+            "Cache-Control": "private, no-store",
+        },
     )
 
 
