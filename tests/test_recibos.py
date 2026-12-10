@@ -88,3 +88,10 @@ def test_porcentagem_sem_zeros_sobrando():
     assert recibos.porcentagem(Decimal("5.00")) == "5%"
     assert recibos.porcentagem(Decimal("7.50")) == "7,5%"
     assert recibos.porcentagem(Decimal("10")) == "10%"
+
+
+def test_recibo_tem_a_logo_e_o_nome_do_app(client, pedido_concluido, cliente_logado):
+    html = recibo(client, pedido_concluido["id"], cliente_logado[1]).text
+    # A logo vai embutida (o PDF é gerado no celular, sem acesso a links da API)
+    assert 'class="doc-marca"' in html and "data:image/png;base64," in html
+    assert 'home <span class="in">in</span> work' in html

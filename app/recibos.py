@@ -21,13 +21,12 @@ from decimal import Decimal
 from html import escape
 
 from app import models
+from app.marca import cabecalho_do_documento
 
 # O Brasil não tem mais horário de verão (desde 2019): Brasília é sempre UTC-3
 BRASILIA = timedelta(hours=-3)
 
 ESTILO_RECIBO = """
-.recibo h1{font-size:22px;margin:0}
-.numero{color:#5C6577;font-size:14px;margin:4px 0 18px}
 .linha{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #E3E6EC}
 .linha span{color:#5C6577}.linha b{text-align:right}
 .total{display:flex;justify-content:space-between;font-size:20px;font-weight:700;padding:16px 0 4px}
@@ -120,9 +119,9 @@ def montar_html(pedido: models.Pedido, para_o_prestador: bool) -> str:
         f"pelo serviço <b>{escape(titulo)}</b>, realizado em {escape(data_br(pedido.data_desejada))} "
         f"e pago pelo aplicativo Home In Work."
     )
+    topo = cabecalho_do_documento("Recibo de serviço", f"Nº {escape(numero_do_recibo(pedido))}")
     return f"""<div class="cartao recibo">
-<h1>Recibo de serviço</h1>
-<p class="numero">Nº {escape(numero_do_recibo(pedido))}</p>
+{topo}
 {''.join(linhas)}
 <div class="total"><span>Valor</span><span>{escape(reais(pagamento.valor))}</span></div>
 <p class="declaracao">{declaracao}</p>
