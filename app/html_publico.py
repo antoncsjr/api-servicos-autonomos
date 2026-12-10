@@ -14,10 +14,12 @@ from html import escape
 
 from fastapi.responses import HTMLResponse
 
+from app.marca import LOGO_DATA_URI, NOME_HTML
+
 # Sem scripts, sem iframes, sem formulários: só o estilo da própria página e
 # imagens do próprio servidor (a foto de perfil fica em /uploads)
 POLITICA = (
-    "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
+    "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
@@ -28,8 +30,19 @@ POLITICA_COM_FORMULARIO = POLITICA.replace("form-action 'none'", "form-action 's
 ESTILO = """
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;background:#F4F5F8;color:#1B2230}
-header{background:#0F1E3D;color:#fff;padding:14px 20px;font-weight:700;letter-spacing:.3px}
-header span{color:#E5A93B}
+header{background:#0F1E3D;color:#fff;padding:10px 20px;font-weight:700;font-size:18px;letter-spacing:.3px;
+  display:flex;align-items:center;gap:10px}
+header img{width:36px;height:36px;border-radius:9px}
+header span,.in{color:#E5A93B}
+.doc-marca{display:flex;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:16px;border-bottom:2px solid #E5A93B}
+.doc-marca img{border-radius:14px;flex-shrink:0}
+.doc-nome{font-size:22px;font-weight:700;color:#0F1E3D;letter-spacing:.3px}
+.doc-nome .in{color:#C9932E}
+.doc-slogan{color:#5C6577;font-size:12px}
+.doc-titulo{font-size:22px;margin:0}
+.doc-sub{color:#5C6577;font-size:14px;margin:4px 0 18px}
+/* Impressão e PDF: some a barra azul e o rodapé com links; a marca do documento fica */
+@media print{header,footer{display:none}body{background:#fff}main{padding:0}.cartao{box-shadow:none}}
 main{max-width:480px;margin:0 auto;padding:20px}
 .cartao{background:#fff;border-radius:18px;padding:22px;box-shadow:0 1px 3px rgba(15,30,61,.08)}
 .topo{text-align:center}
@@ -79,7 +92,7 @@ def pagina(
     html = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(titulo)}</title>{cabeca_extra}<style>{ESTILO}{LEGAL}</style></head>
-<body><header>Home <span>In</span> Work</header><main>{corpo}</main>
+<body><header><img src="{LOGO_DATA_URI}" alt="">{NOME_HTML}</header><main>{corpo}</main>
 <footer>{RODAPE}</footer></body></html>"""
     return HTMLResponse(html, status_code=codigo, headers={
         "Content-Security-Policy": politica,

@@ -63,7 +63,19 @@ def test_envia_com_criptografia_antes_do_login(smtp):
     assert mensagem["To"] == "ana@teste.com"
     assert mensagem["Subject"] == "Seu código"
     assert mensagem["From"] == "Home In Work <nao-responda@exemplo.com>"
-    assert "Coração" in mensagem.get_content()
+    assert "Coração" in mensagem.get_body(preferencelist=("plain",)).get_content()
+
+
+def test_email_tem_versao_com_a_logo_anexada():
+    mensagem = modulo_email.montar_mensagem("ana@teste.com", "Código", "Seu código: 123456\n<b>oi</b>")
+    texto = mensagem.get_body(preferencelist=("plain",)).get_content()
+    html = mensagem.get_body(preferencelist=("html",)).get_content()
+    assert "123456" in texto and "123456" in html
+    assert 'src="cid:logo"' in html and "home" in html
+    assert "<b>oi</b>" not in html and "&lt;b&gt;oi&lt;/b&gt;" in html  # o texto nunca vira código
+    [logo] = [parte for parte in mensagem.walk() if parte.get_content_type() == "image/png"]
+    assert logo["Content-ID"] == "<logo>"
+    assert logo.get_content()[1:4] == b"PNG"  # todo PNG começa assim
 
 
 def test_porta_465_ja_nasce_criptografada(smtp, monkeypatch):
