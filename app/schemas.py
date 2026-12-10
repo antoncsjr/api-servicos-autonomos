@@ -740,6 +740,8 @@ class PedidoResposta(BaseModel):
     # a nota que ele deu ao cliente neste pedido e a reputação geral do cliente
     nota_cliente: int | None = None
     reputacao_cliente: "ReputacaoCliente | None" = None
+    # O recibo já pode ser baixado (serviço concluído e dinheiro liberado)
+    recibo_disponivel: bool = False
 
 
 class ReputacaoCliente(BaseModel):
