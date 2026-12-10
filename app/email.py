@@ -61,10 +61,14 @@ def versao_html(texto: str) -> str:
 font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1B2230">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border-radius:16px">
-<tr><td style="background:#0F1E3D;border-radius:16px 16px 0 0;padding:14px 20px">
-<img src="cid:logo" width="40" height="40" alt="" style="vertical-align:middle;border-radius:10px">
-<span style="vertical-align:middle;color:#fff;font-size:20px;font-weight:700;margin-left:10px">home
-<span style="color:#E5A93B">in</span> work</span></td></tr>
+<tr><td style="background:#0F1E3D;border-radius:16px 16px 0 0;padding:12px 8px">
+<!-- Três células: [logo | nome | vazia]. As de fora têm a mesma largura: o NOME fica no centro -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed"><tr>
+<td width="28%" align="right" style="padding-right:10px"><img src="cid:logo" width="40" height="40" alt=""
+style="display:block;border-radius:10px"></td>
+<td align="center" style="color:#fff;font-size:20px;font-weight:700;white-space:nowrap">home
+<span style="color:#E5A93B">in</span> work</td>
+<td width="28%" style="padding-left:10px"></td></tr></table></td></tr>
 <tr><td style="padding:22px 24px;font-size:16px;line-height:1.55">{corpo}</td></tr>
 <tr><td style="padding:0 24px 20px;color:#8A92A3;font-size:12px">Home In Work · {marca.SLOGAN}</td></tr>
 </table></td></tr></table></body></html>"""

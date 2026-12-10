@@ -25,10 +25,13 @@ def cabecalho_do_documento(titulo: str, subtitulo: str = "") -> str:
     """
     O topo do recibo e do relatório: logo, nome e o título do documento.
     É a parte que fica no PDF (a barra azul da página some na impressão).
+    O nome fica no centro; a logo, encostada à esquerda (o <span> vazio do fim
+    equilibra a coluna da logo: veja .doc-marca em html_publico.py).
     """
     sub = f'<p class="doc-sub">{subtitulo}</p>' if subtitulo else ""
     return f"""<div class="doc-marca">
-<img src="{LOGO_DATA_URI}" alt="Home In Work" width="56" height="56">
-<div><div class="doc-nome">{NOME_HTML}</div><div class="doc-slogan">{SLOGAN}</div></div>
+<img src="{LOGO_DATA_URI}" alt="Home In Work" width="48" height="48">
+<div class="doc-nome">{NOME_HTML}</div><span></span>
+<div class="doc-slogan">{SLOGAN}</div>
 </div>
 <h1 class="doc-titulo">{titulo}</h1>{sub}"""

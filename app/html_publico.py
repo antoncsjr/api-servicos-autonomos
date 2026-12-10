@@ -30,12 +30,16 @@ POLITICA_COM_FORMULARIO = POLITICA.replace("form-action 'none'", "form-action 's
 ESTILO = """
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;background:#F4F5F8;color:#1B2230}
+/* Três colunas: [logo | nome | vazia]. As duas de fora têm a mesma largura,
+   então o NOME fica no centro exato, e a logo encosta nele pela esquerda */
 header{background:#0F1E3D;color:#fff;padding:10px 20px;font-weight:700;font-size:18px;letter-spacing:.3px;
-  display:flex;align-items:center;gap:10px}
-header img{width:36px;height:36px;border-radius:9px}
-header span,.in{color:#E5A93B}
-.doc-marca{display:flex;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:16px;border-bottom:2px solid #E5A93B}
-.doc-marca img{border-radius:14px;flex-shrink:0}
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+header img{width:36px;height:36px;border-radius:9px;justify-self:end;margin-right:10px}
+.in{color:#E5A93B}
+.doc-marca{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;text-align:center;
+  padding-bottom:14px;margin-bottom:16px;border-bottom:2px solid #E5A93B}
+.doc-marca img{border-radius:12px;justify-self:end;margin-right:12px}
+.doc-marca .doc-slogan{grid-column:1/-1;margin-top:6px}
 .doc-nome{font-size:22px;font-weight:700;color:#0F1E3D;letter-spacing:.3px}
 .doc-nome .in{color:#C9932E}
 .doc-slogan{color:#5C6577;font-size:12px}
@@ -92,7 +96,7 @@ def pagina(
     html = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(titulo)}</title>{cabeca_extra}<style>{ESTILO}{LEGAL}</style></head>
-<body><header><img src="{LOGO_DATA_URI}" alt="">{NOME_HTML}</header><main>{corpo}</main>
+<body><header><img src="{LOGO_DATA_URI}" alt=""><span>{NOME_HTML}</span><span></span></header><main>{corpo}</main>
 <footer>{RODAPE}</footer></body></html>"""
     return HTMLResponse(html, status_code=codigo, headers={
         "Content-Security-Policy": politica,
