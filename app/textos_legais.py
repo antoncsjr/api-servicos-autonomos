@@ -22,6 +22,12 @@ REGRAS_DE_USO = [
     "acertarem, ou até a nossa equipe analisar os horários registrados, o motivo e a conversa.",
     "O Home In Work fica com uma taxa de 3,5% sobre cada serviço (mínimo de R$ 2,50), descontada do valor que o "
     "profissional recebe. O profissional vê o valor exato antes de aceitar.",
+    "No pagamento com cartão de crédito ou débito, o cliente paga também a taxa do cartão, que cobre o custo do "
+    "intermediador de pagamento. Ela aparece antes de pagar e não muda o valor que o profissional recebe. No Pix ou "
+    "no boleto não há essa taxa.",
+    "Se o cliente contestar uma compra no banco do cartão (chargeback) e o banco devolver o dinheiro a ele, o "
+    "valor que o profissional já recebeu por aquele pedido é descontado dos próximos repasses dele. Antes disso, o "
+    "Home In Work defende o profissional com as provas do pedido (código de início, confirmação, chat e fotos).",
     "Quando o serviço é concluído, o valor vai para a conta de recebimento do profissional, aberta no nome dele no "
     "intermediador de pagamento (Asaas). Ele vê o saldo e transfere para o banco por lá.",
     "Pague só pelo app. Pagamentos feitos por fora não têm a proteção do Home In Work.",

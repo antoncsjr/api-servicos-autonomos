@@ -48,7 +48,7 @@ import logging
 import secrets
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
 import httpx
 
@@ -99,6 +99,39 @@ def calcular_valores(preco: Decimal, percentual: Decimal | None = None) -> tuple
 # ---------------------------------------------------------------------------
 # Avisos (webhooks) e erros, iguais para todos os intermediadores
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Cartão: a taxa do cartão é paga pelo cliente
+# ---------------------------------------------------------------------------
+def taxa_do_cartao(preco: Decimal) -> Decimal:
+    """
+    Quanto o cliente paga A MAIS no cartão, para cobrir o custo do intermediador.
+
+    O Asaas cobra a porcentagem do cartão (+ a da antecipação) sobre o TOTAL
+    cobrado, mais um valor fixo. Então o total T precisa ser tal que
+        T - (T x porcentagens + fixo) = preço
+    ou seja: T = (preço + fixo) / (1 - porcentagens). Arredondamos PARA CIMA
+    (nunca falta um centavo). Ex.: R$ 80 -> total R$ 84,05 -> taxa R$ 4,05.
+    O 3,5% do Home In Work NÃO entra aqui: ele é só sobre o preço do serviço.
+    """
+    porcentagens = (config.CARTAO_PERCENTUAL + config.CARTAO_ANTECIPACAO_PERCENTUAL) / 100
+    total = ((preco + config.CARTAO_TAXA_FIXA) / (1 - porcentagens)).quantize(CENTAVOS, rounding=ROUND_CEILING)
+    return total - preco
+
+
+def motivo_sem_cartao(preco: Decimal) -> str | None:
+    """Por que o cartão NÃO pode ser usado neste pedido (None = pode)."""
+    if not config.CARTAO_LIGADO:
+        return "O pagamento no cartão ainda não está disponível."
+    if preco > config.CARTAO_LIMITE_POR_PEDIDO:
+        limite = f"{config.CARTAO_LIMITE_POR_PEDIDO:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return f"No cartão, por enquanto, o limite é de R$ {limite} por pedido. Use Pix ou boleto."
+    return None
+
+
+# Chargeback (o cliente contestou a compra no banco do cartão)
+CHARGEBACK_ABERTO = ("aberto", "em_disputa")  # enquanto isso, o dinheiro não anda
+
+
 class AvisoInvalido(Exception):
     """Aviso de pagamento que não vamos aceitar (assinatura errada, valor diferente...)."""
 
@@ -123,7 +156,9 @@ class Aviso:
     intermediador escreve do seu jeito; daqui para a frente o resto do
     sistema só conhece este formato.
     tipo: "pagamento", "repasse" ou "conta" (a conta de recebimento do profissional)
-    evento: pagamento -> "aprovado" | "outro"; repasse -> "feito" | "falhou" | "outro";
+    evento: pagamento -> "aprovado" | "chargeback_aberto" | "chargeback_em_disputa" |
+                         "chargeback_revertido" | "outro";
+            repasse -> "feito" | "falhou" | "outro";
             conta -> "aprovada" | "recusada" | "em_analise" | "outro"
     """
     tipo: str
@@ -233,6 +268,12 @@ class ProvedorAsaas:
     # O dinheiro já está DISPONÍVEL na conta (dá para repassar)
     STATUS_DINHEIRO_NA_CONTA = {"RECEIVED", "RECEIVED_IN_CASH"}
     EVENTOS_PAGO = {"PAYMENT_CONFIRMED", "PAYMENT_RECEIVED"}
+    # O cliente contestou no banco do cartão (chargeback) e o andamento disso
+    EVENTOS_CHARGEBACK = {
+        "PAYMENT_CHARGEBACK_REQUESTED": "chargeback_aberto",
+        "PAYMENT_CHARGEBACK_DISPUTE": "chargeback_em_disputa",
+        "PAYMENT_AWAITING_CHARGEBACK_REVERSAL": "chargeback_revertido",  # ganhamos a disputa
+    }
 
     def __init__(self, transporte: httpx.BaseTransport | None = None):
         # Os testes passam um "transporte de mentira" (httpx.MockTransport): nenhum
@@ -285,8 +326,9 @@ class ProvedorAsaas:
         pedido = pagamento.pedido
         cobranca = self._chamar("POST", "/payments", {
             "customer": pedido.cliente.asaas_cliente_id,
-            # Boleto com QR Code Pix (padrão), só Pix, ou "a pessoa escolhe" (veja config)
-            "billingType": config.ASAAS_FORMA_DE_PAGAMENTO,
+            # Cartão: a página do Asaas mostra crédito e débito, pelo MESMO valor (com a
+            # taxa do cartão). Pix ou boleto: boleto com QR Code Pix (padrão) ou só Pix.
+            "billingType": self._forma_no_asaas(pagamento),
             "value": float(pagamento.valor),
             "dueDate": (date.today() + timedelta(days=config.ASAAS_DIAS_PARA_PAGAR)).isoformat(),
             "description": f"Home In Work - pedido nº {pedido.id}",
@@ -294,6 +336,13 @@ class ProvedorAsaas:
         })
         pagamento.url_pagamento = cobranca["invoiceUrl"]
         return cobranca["id"]
+
+    @staticmethod
+    def _forma_no_asaas(pagamento: models.Pagamento) -> str:
+        if pagamento.forma == "cartao":
+            return "CREDIT_CARD"
+        # Nunca "UNDEFINED" aqui: deixaria pagar no cartão pelo preço do Pix
+        return config.ASAAS_FORMA_DE_PAGAMENTO if config.ASAAS_FORMA_DE_PAGAMENTO in ("BOLETO", "PIX") else "BOLETO"
 
     def link_pagamento(self, pagamento: models.Pagamento, url_base: str) -> str:
         return pagamento.url_pagamento
@@ -311,11 +360,11 @@ class ProvedorAsaas:
             evento = dados["event"]
             if evento.startswith("PAYMENT_"):
                 cobranca = dados["payment"]
-                return Aviso(
-                    "pagamento", str(cobranca["id"]),
-                    "aprovado" if evento in self.EVENTOS_PAGO else "outro",
-                    Decimal(str(cobranca["value"])),
-                )
+                if evento in self.EVENTOS_PAGO:
+                    traduzido = "aprovado"
+                else:
+                    traduzido = self.EVENTOS_CHARGEBACK.get(evento, "outro")
+                return Aviso("pagamento", str(cobranca["id"]), traduzido, Decimal(str(cobranca["value"])))
             if evento.startswith("TRANSFER_"):
                 return self._aviso_de_transferencia(dados["transfer"])
             if evento.startswith("ACCOUNT_STATUS_GENERAL_APPROVAL_"):
@@ -390,11 +439,14 @@ class ProvedorAsaas:
         # pagamento de cartão ainda "a receber" (o Asaas libera ~32 dias depois) seria
         # pago com o saldo de OUTROS pedidos, e faltaria dinheiro para devolver a eles.
         # Recusar aqui deixa o pagamento RETIDO: a próxima sincronização tenta de novo.
+        # Cartão com ANTECIPAÇÃO: o status continua CONFIRMED, mas "anticipated" diz
+        # que o Asaas já adiantou o dinheiro para a nossa conta (dá para repassar).
         cobranca = self._chamar("GET", f"/payments/{pagamento.id_externo}")
-        if cobranca.get("status") not in self.STATUS_DINHEIRO_NA_CONTA:
+        antecipado = cobranca.get("status") == "CONFIRMED" and cobranca.get("anticipated") is True
+        if cobranca.get("status") not in self.STATUS_DINHEIRO_NA_CONTA and not antecipado:
             raise ErroProvedor("O dinheiro deste pagamento ainda não caiu na conta")
         transferencia = self._chamar("POST", "/transfers", {
-            "value": float(pagamento.valor_prestador),
+            "value": float(valor_do_repasse(pagamento)),
             "walletId": prestador.asaas_wallet_id,  # transferência entre contas Asaas
             "externalReference": f"repasse-pedido-{pagamento.pedido_id}",
         })
@@ -408,6 +460,10 @@ class ProvedorAsaas:
 
     def devolver(self, pagamento: models.Pagamento) -> None:
         self._chamar("POST", f"/payments/{pagamento.id_externo}/refund")
+
+    def ligar_antecipacao(self, ligar: bool = True) -> dict:
+        """Liga (ou desliga) a antecipação AUTOMÁTICA do cartão de crédito na conta."""
+        return self._chamar("PUT", "/anticipations/configurations", {"creditCardAutomaticEnabled": ligar})
 
 
 PROVEDORES = {"simulado": ProvedorSimulado(), "asaas": ProvedorAsaas()}
@@ -431,6 +487,8 @@ def processar_aviso(db: Session, aviso: Aviso) -> None:
             raise AvisoInvalido("Cobrança desconhecida")
         if aviso.evento == "aprovado":
             aplicar_pagamento_aprovado(db, pagamento, aviso.valor)
+        elif aviso.evento.startswith("chargeback_"):
+            aplicar_chargeback(db, pagamento, aviso.evento.removeprefix("chargeback_"))
     elif aviso.tipo == "repasse":
         pagamento = db.scalar(select(models.Pagamento).where(models.Pagamento.repasse_id_externo == aviso.id_externo))
         if pagamento is None:
@@ -480,6 +538,40 @@ def aplicar_pagamento_aprovado(db: Session, pagamento: models.Pagamento, valor_p
         "Combine o horário e, ao chegar, peça o código de início.",
         pedido,
     )
+
+
+def aplicar_chargeback(db: Session, pagamento: models.Pagamento, situacao: str) -> None:
+    """
+    O cliente contestou a compra no banco do cartão (chargeback), ou o caso andou.
+    situacao: "aberto" | "em_disputa" | "revertido" | "perdido"
+
+    Aberto/em disputa: o dinheiro PARA (nem repasse, nem devolução), e o caso aparece
+    para a equipe mandar as provas ao Asaas (código de início, confirmação, chat, fotos).
+    Revertido: ganhamos; o dinheiro volta a seguir o pedido normalmente.
+    Perdido: o banco devolveu o dinheiro ao cliente.
+      - Ainda não repassado: ninguém recebe (o pagamento vira DEVOLVIDO).
+      - Já repassado: o valor que o profissional recebeu vira um DÉBITO dele, descontado
+        dos próximos repasses (regra dos termos de uso).
+    """
+    if pagamento.chargeback_status == situacao or pagamento.chargeback_status == "perdido":
+        return  # aviso repetido, ou caso já encerrado
+    if pagamento.chargeback_status is None:
+        pagamento.chargeback_em = agora_utc()
+        log.warning("Chargeback no pagamento %s (pedido %s)", pagamento.id, pagamento.pedido_id)
+    pagamento.chargeback_status = situacao
+    if situacao == "perdido":
+        if pagamento.status == models.StatusPagamento.LIBERADO:
+            prestador = pagamento.pedido.prestador
+            prestador.debito_chargeback = (prestador.debito_chargeback or Decimal("0")) + pagamento.valor_prestador
+        elif pagamento.status == models.StatusPagamento.RETIDO:
+            pagamento.status = models.StatusPagamento.DEVOLVIDO
+            pagamento.devolvido_em = agora_utc()
+    db.commit()
+
+
+def valor_do_repasse(pagamento: models.Pagamento) -> Decimal:
+    """A parte do profissional, menos o que pagou um chargeback perdido antes."""
+    return pagamento.valor_prestador - (pagamento.repasse_desconto or Decimal("0"))
 
 
 def aplicar_resultado_do_repasse(db: Session, pagamento: models.Pagamento, aviso: Aviso) -> None:
@@ -551,6 +643,19 @@ def repassar_ao_prestador(provedor, pagamento: models.Pagamento) -> None:
     não dá para saber se o dinheiro saiu: marcamos VERIFICAR e NÃO tentamos de
     novo sozinhos (tentar poderia pagar duas vezes). A equipe confere no Asaas.
     """
+    # Desconto de chargeback perdido: calculado UMA vez por pagamento (numa nova
+    # tentativa depois de falhar, vale o mesmo desconto, sem descontar duas vezes)
+    prestador = pagamento.pedido.prestador
+    if pagamento.repasse_desconto is None:
+        desconto = min(prestador.debito_chargeback or Decimal("0"), pagamento.valor_prestador)
+        pagamento.repasse_desconto = desconto
+        prestador.debito_chargeback = (prestador.debito_chargeback or Decimal("0")) - desconto
+    if valor_do_repasse(pagamento) <= 0:
+        # O repasse inteiro foi para o débito: não há o que transferir
+        pagamento.repasse_status = models.StatusRepasse.FEITO
+        pagamento.repassado_em = agora_utc()
+        pagamento.repasse_motivo = "Descontado de um chargeback anterior."
+        return
     try:
         id_externo, ja_caiu = provedor.repassar(pagamento)
     except ErroProvedor as erro:
@@ -591,6 +696,8 @@ def sincronizar_pagamentos(db: Session) -> None:
             | ((P.status == models.StatusPedido.CANCELADO)
                & Pg.status.in_([models.StatusPagamento.RETIDO, models.StatusPagamento.AGUARDANDO]))
         )
+        # Chargeback aberto: o dinheiro está com o banco do cartão; nada anda até resolver
+        .where(Pg.chargeback_status.is_(None) | Pg.chargeback_status.not_in(CHARGEBACK_ABERTO))
     ).all()
     if not pendentes:
         return

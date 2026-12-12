@@ -113,17 +113,32 @@ Em serviços baratos, quase toda a taxa vai para o Asaas. Antes de lançar, vale
 - ou se o mínimo sobe;
 - ou se o piloto aceita só Pix.
 
-### ✅ Cartão: resolvido (pendência 9)
+### ✅ Cartão de crédito e débito (taxa do cartão paga pelo cliente)
 
-No Asaas, o dinheiro do **cartão só fica disponível ~32 dias depois** do pagamento, mas o Home In Work repassa ao
-profissional **assim que o pedido é concluído**. Sem cuidado, o repasse usaria o saldo de **outros** pedidos.
-O que foi feito:
-- **Piloto sem cartão:** a cobrança sai como **boleto com QR Code Pix** (`ASAAS_FORMA_DE_PAGAMENTO=BOLETO`). Para o
-  QR Code Pix aparecer, **cadastre uma chave Pix na conta Asaas** e confira no sandbox. Alternativa: `PIX` (só Pix).
-  Para ligar o cartão no futuro: `UNDEFINED`.
+No Asaas, o dinheiro do **cartão de crédito só fica disponível ~32 dias depois**, mas o Home In Work repassa ao
+profissional **assim que o pedido é concluído**, e não tem capital de giro para adiantar. A solução, toda no Asaas:
+
+- **Duas opções no app:** "Pix ou boleto" (sem taxa extra; boleto com QR Code Pix, `ASAAS_FORMA_DE_PAGAMENTO=BOLETO`,
+  com uma **chave Pix cadastrada na conta Asaas**) e "Cartão de crédito ou débito" (+ taxa do cartão). O cliente vê
+  o total de cada uma **antes** de pagar.
+- **A taxa do cartão é paga pelo cliente** (como no iFood) e cobre exatamente o custo do Asaas: cartão 2,99% +
+  antecipação 1,25% + R$ 0,49. Os **3,5% do Home In Work são só sobre o preço do serviço**, nunca sobre essa taxa.
+  Ex.: serviço de R$ 80 → cliente paga **R$ 84,06** no cartão → profissional recebe **R$ 77,20** → Home In Work fica
+  com **R$ 2,80** (igual ao Pix). Para ver a conta de qualquer valor: `python -m app.cartao taxa 80`.
+- **Antecipação automática:** o Asaas adianta o dinheiro do crédito em até ~2 dias úteis (débito cai em ~3 dias
+  úteis). Ligue com `python -m app.cartao antecipacao ligar` quando o gerente do Asaas liberar.
 - **Trava do dinheiro:** antes de cada repasse, a API pergunta ao Asaas se o dinheiro **daquele** pedido já caiu na
-  conta. Se não caiu, o pagamento fica guardado e a API tenta de novo depois. Assim, nunca usa o dinheiro de um
-  pedido para pagar outro, mesmo se o cartão for ligado.
+  conta (pago ou antecipado). Se não caiu, o pagamento fica guardado e a API tenta de novo depois. Assim, nunca usa
+  o dinheiro de um pedido para pagar outro.
+- **Liga e desliga:** `CARTAO_LIGADO=1` mostra o cartão no app (sem atualizar o app na loja). Só ligue **depois** da
+  antecipação liberada.
+- **Limite por pedido:** `CARTAO_LIMITE_POR_PEDIDO` (padrão R$ 300). Acima disso, só Pix ou boleto (protege contra
+  cartão roubado).
+- **Chargeback** (o cliente contesta no banco do cartão): o dinheiro do pedido para e o caso aparece na aba
+  **Cartão** da área da equipe. A defesa é mandada pelo painel do Asaas. Se perder depois do repasse, o valor é
+  descontado dos próximos repasses do profissional (regra nos termos de uso).
+- Os custos (`CARTAO_PERCENTUAL`, `CARTAO_ANTECIPACAO_PERCENTUAL`, `CARTAO_TAXA_FIXA`) ficam no `.env`: confira na
+  sua conta Asaas (Menu > Taxas) e ajuste se mudarem.
 
 ---
 

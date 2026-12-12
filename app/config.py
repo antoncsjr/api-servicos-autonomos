@@ -74,7 +74,7 @@ EMAIL_REMETENTE = os.getenv("EMAIL_REMETENTE", "")
 # Versão atual dos Termos de Uso e da Política de Privacidade.
 # Mudou o texto dos documentos? Mude a versão: o aceite de cada pessoa fica
 # registrado com a versão que ela leu.
-VERSAO_TERMOS = "2026-12-16"  # taxa de 3,5% (sem a taxa futura de 5%)
+VERSAO_TERMOS = "2026-12-17"  # cartão: taxa do cartão paga pelo cliente e regra do chargeback
 # ---------- Marco Civil da Internet ----------
 # Art. 15: registros de acesso guardados por (no mínimo) 6 meses.
 # Por que 186 dias? Os 6 meses mais longos do calendário têm 184 dias (ex.: 1º/jul a 1º/jan).
@@ -143,13 +143,28 @@ ASAAS_URL = "https://api.asaas.com/v3" if ASAAS_AMBIENTE == "producao" else "htt
 ASAAS_WEBHOOK_TOKEN = os.getenv("ASAAS_WEBHOOK_TOKEN", "")
 # Quantos dias o cliente tem para pagar a cobrança
 ASAAS_DIAS_PARA_PAGAR = int(os.getenv("ASAAS_DIAS_PARA_PAGAR", "3"))
-# Como o cliente pode pagar. "BOLETO" = boleto com QR Code Pix junto (a conta Asaas
-# precisa de uma chave Pix cadastrada); "PIX" = só Pix; "UNDEFINED" = a pessoa escolhe,
-# INCLUSIVE cartão. Por que não cartão no piloto? No Asaas o dinheiro do cartão só
-# fica disponível ~32 dias depois, e o repasse ao profissional é na conclusão.
-# (Mesmo com cartão ligado, o repasse espera o dinheiro cair: veja ProvedorAsaas.repassar.)
-FORMAS_DE_PAGAMENTO_ACEITAS = ("BOLETO", "PIX", "UNDEFINED")
+# Como fica a opção "Pix ou boleto". "BOLETO" = boleto com QR Code Pix junto (a conta
+# Asaas precisa de uma chave Pix cadastrada); "PIX" = só Pix. O CARTÃO é outra opção,
+# com a taxa do cartão paga pelo cliente (veja CARTAO_* abaixo). "UNDEFINED" não vale
+# mais: deixaria pagar no cartão pelo preço do Pix, e a taxa do cartão sairia da nossa.
+FORMAS_DE_PAGAMENTO_ACEITAS = ("BOLETO", "PIX")
 ASAAS_FORMA_DE_PAGAMENTO = os.getenv("ASAAS_FORMA_DE_PAGAMENTO", "BOLETO").strip().upper()
+
+# ---------- Cartão de crédito e débito ----------
+# LIGA E DESLIGA: "1" mostra a opção de cartão no app. Ligue quando a ANTECIPAÇÃO
+# AUTOMÁTICA estiver liberada na conta Asaas (python -m app.cartao antecipacao ligar):
+# sem ela, o dinheiro do crédito só cai ~32 dias depois e o profissional espera.
+CARTAO_LIGADO = os.getenv("CARTAO_LIGADO", "0") == "1"
+# A TAXA DO CARTÃO é paga pelo CLIENTE e cobre só o custo do Asaas: a porcentagem do
+# cartão + a da antecipação + o valor fixo por cobrança. Ela não entra na conta dos
+# 3,5% do Home In Work (que é só sobre o preço do serviço). Confira na sua conta Asaas
+# (Menu > Taxas) e ajuste aqui se mudar.
+CARTAO_PERCENTUAL = Decimal(os.getenv("CARTAO_PERCENTUAL", "2.99"))
+CARTAO_ANTECIPACAO_PERCENTUAL = Decimal(os.getenv("CARTAO_ANTECIPACAO_PERCENTUAL", "1.25"))
+CARTAO_TAXA_FIXA = Decimal(os.getenv("CARTAO_TAXA_FIXA", "0.49"))
+# LIMITE por pedido no cartão, em reais (protege contra golpe com cartão roubado:
+# um chargeback nunca vira um prejuízo grande). Acima disto, só Pix ou boleto.
+CARTAO_LIMITE_POR_PEDIDO = Decimal(os.getenv("CARTAO_LIMITE_POR_PEDIDO", "300"))
 # Segredo combinado com o intermediador para ASSINAR os avisos de pagamento (webhook).
 # Quem não sabe o segredo não consegue fabricar um aviso de "pago". Em produção vem
 # da variável de ambiente, nunca do código.
@@ -222,7 +237,7 @@ def problemas_de_producao() -> list[str]:
         if len(ASAAS_WEBHOOK_TOKEN) < 32:
             problemas.append("ASAAS_WEBHOOK_TOKEN não configurado (32+ caracteres)")
         if ASAAS_FORMA_DE_PAGAMENTO not in FORMAS_DE_PAGAMENTO_ACEITAS:
-            problemas.append("ASAAS_FORMA_DE_PAGAMENTO deve ser BOLETO, PIX ou UNDEFINED")
+            problemas.append("ASAAS_FORMA_DE_PAGAMENTO deve ser BOLETO ou PIX (o cartão é a opção CARTAO_LIGADO)")
     elif PAGAMENTO_WEBHOOK_SEGREDO == SEGREDO_WEBHOOK_EXEMPLO:
         problemas.append("PAGAMENTO_WEBHOOK_SEGREDO não configurado")
     if EMAIL_MODO == "terminal":

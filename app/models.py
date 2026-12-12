@@ -105,6 +105,10 @@ class Usuario(Base):
     asaas_wallet_id: Mapped[str | None] = mapped_column(String(60))
     # A análise de documentos do Asaas: em_analise | aprovada | recusada
     recebimento_situacao: Mapped[str | None] = mapped_column(String(20))
+    # CHARGEBACK perdido (o cliente pediu o dinheiro de volta ao banco do cartão e o
+    # banco deu razão a ele) depois que o dinheiro já tinha sido repassado: o valor
+    # que o profissional recebeu é descontado dos PRÓXIMOS repasses (regra dos termos).
+    debito_chargeback: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0"), server_default="0")
     areas_atendimento: Mapped[list["AreaAtendimento"]] = relationship(
         order_by="AreaAtendimento.cidade", cascade="all, delete-orphan",
     )
@@ -537,6 +541,19 @@ class Pagamento(Base):
     valor_prestador: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     # A página de pagamento do intermediador (no Asaas, a "invoiceUrl")
     url_pagamento: Mapped[str | None] = mapped_column(String(300))
+    # Como o cliente escolheu pagar: "pix_boleto" ou "cartao" (crédito ou débito)
+    forma: Mapped[str] = mapped_column(String(20), default="pix_boleto", server_default="pix_boleto")
+    # TAXA DO CARTÃO, paga pelo cliente para cobrir o custo do intermediador. Já está
+    # dentro de "valor" (valor = preço do serviço + taxa do cartão). Não muda
+    # valor_taxa (3,5% só sobre o preço) nem valor_prestador.
+    valor_taxa_cartao: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0"), server_default="0")
+    # CHARGEBACK: "aberto" (o cliente contestou no banco do cartão), "em_disputa"
+    # (mandamos as provas), "revertido" (ganhamos) ou "perdido" (o banco devolveu
+    # ao cliente). Enquanto aberto, o repasse ao profissional fica parado.
+    chargeback_status: Mapped[str | None] = mapped_column(String(20))
+    chargeback_em: Mapped[datetime | None] = mapped_column(DateTime)
+    # Quanto foi descontado DESTE repasse para pagar um chargeback perdido antes
+    repasse_desconto: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     pago_em: Mapped[datetime | None] = mapped_column(DateTime)
     liberado_em: Mapped[datetime | None] = mapped_column(DateTime)
@@ -552,6 +569,11 @@ class Pagamento(Base):
     # unique: cada pedido tem no máximo UM pagamento (impossível cobrar duas vezes)
     pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"), unique=True)
     pedido: Mapped[Pedido] = relationship(back_populates="pagamento")
+
+    @property
+    def valor_servico(self) -> Decimal:
+        """O preço do SERVIÇO (sem a taxa do cartão): é o que vale no recibo e nos ganhos."""
+        return self.valor - (self.valor_taxa_cartao or Decimal("0"))
 
 
 class Avaliacao(Base):
