@@ -51,3 +51,25 @@ def test_taxa_minima_cobre_o_custo_do_pagamento():
     assert pagamentos.calcular_valores(Decimal("1.00"), Decimal("3.5"))[1:] == (Decimal("1.00"), Decimal("0.00"))
     # Taxa zero (se um dia for configurada) não cobra mínimo
     assert pagamentos.calcular_valores(Decimal("40.00"), Decimal("0"))[1] == 0
+
+
+def test_taxa_padrao_e_3_5_sem_aviso_de_aumento():
+    """Sem .env, a taxa é 3,5% e os termos não falam de taxa futura maior."""
+    import importlib
+    import os
+
+    from app import config as cfg, textos_legais
+
+    nomes = ("TAXA_PLATAFORMA_PERCENTUAL", "TAXA_LANCAMENTO_ATE")
+    guardados = {n: os.environ.pop(n) for n in nomes if n in os.environ}
+    try:
+        novo = importlib.reload(cfg)
+        assert novo.TAXA_PLATAFORMA_PERCENTUAL == Decimal("3.5")
+        assert novo.TAXA_LANCAMENTO_ATE is None
+    finally:
+        os.environ.update(guardados)
+        importlib.reload(cfg)
+    termos = " ".join(textos_legais.REGRAS_DE_USO)
+    assert "3,5%" in termos
+    assert "5%" not in termos.replace("3,5%", "")
+    assert "lançamento" not in termos

@@ -11,6 +11,7 @@ Seu banco de verdade (servicos.db) nunca é tocado pelos testes.
 """
 import os
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 # Antes de importar a API: os testes NUNCA leem o seu .env (nem a chave do Asaas)
 os.environ["HOMEINWORK_SEM_ENV"] = "1"
@@ -51,10 +52,12 @@ def pushes_enviados(monkeypatch):
 @pytest.fixture(autouse=True)
 def sem_taxa_de_lancamento(monkeypatch):
     """
-    Os testes de dinheiro foram escritos com a taxa normal (5%). A promoção de
-    lançamento (taxa zero) tem os testes dela, que ligam a data de propósito.
+    Os testes de dinheiro foram escritos com a conta de 5% (números redondos);
+    a taxa de verdade (3,5%) tem os testes dela. A promoção de lançamento tem os
+    testes dela, que ligam a data de propósito.
     """
     monkeypatch.setattr(config, "TAXA_LANCAMENTO_ATE", None)
+    monkeypatch.setattr(config, "TAXA_PLATAFORMA_PERCENTUAL", Decimal("5"))
 
 
 @pytest.fixture(autouse=True)

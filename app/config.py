@@ -74,7 +74,7 @@ EMAIL_REMETENTE = os.getenv("EMAIL_REMETENTE", "")
 # Versão atual dos Termos de Uso e da Política de Privacidade.
 # Mudou o texto dos documentos? Mude a versão: o aceite de cada pessoa fica
 # registrado com a versão que ela leu.
-VERSAO_TERMOS = "2026-12-15"  # transferência internacional de dados na Política de Privacidade
+VERSAO_TERMOS = "2026-12-16"  # taxa de 3,5% (sem a taxa futura de 5%)
 # ---------- Marco Civil da Internet ----------
 # Art. 15: registros de acesso guardados por (no mínimo) 6 meses.
 # Por que 186 dias? Os 6 meses mais longos do calendário têm 184 dias (ex.: 1º/jul a 1º/jan).
@@ -109,15 +109,17 @@ ORCAMENTO_VALOR_MAXIMO = 100_000  # um limite para erro de digitação (um zero 
 
 # ---------- Pagamento ----------
 # Taxa do Home In Work, em %, descontada do valor que o PRESTADOR recebe.
-# Ex.: serviço de R$ 100,00 -> cliente paga 100,00, prestador recebe 95,00.
-TAXA_PLATAFORMA_PERCENTUAL = Decimal(os.getenv("TAXA_PLATAFORMA_PERCENTUAL", "5"))
+# Ex.: serviço de R$ 100,00 -> cliente paga 100,00, prestador recebe 96,50.
+# Hoje é 3,5% (só cobre o custo do pagamento). Se um dia subir: mude aqui, mude o
+# texto dos termos (textos_legais.py), suba VERSAO_TERMOS e avise os profissionais.
+TAXA_PLATAFORMA_PERCENTUAL = Decimal(os.getenv("TAXA_PLATAFORMA_PERCENTUAL", "3.5"))
 # LANÇAMENTO: taxa MENOR até esta data (inclusive), para atrair os primeiros
 # prestadores. Ela só cobre o custo do intermediador (Asaas), sem lucro. Depois
 # da data, vale a taxa normal acima. Os pedidos guardam a taxa do dia em que
 # foram feitos, então mudar isto não mexe em pedido antigo.
-# Defina a data NO LANÇAMENTO (ex.: 3 meses depois dele).
-# TAXA_LANCAMENTO_ATE=""  (vazio) desliga a promoção.
-_lancamento = os.getenv("TAXA_LANCAMENTO_ATE", "2027-03-31").strip()
+# DESLIGADA por padrão (a taxa já é a menor). Para ligar uma promoção, defina a
+# data no .env (ex.: TAXA_LANCAMENTO_ATE="2027-03-31").
+_lancamento = os.getenv("TAXA_LANCAMENTO_ATE", "").strip()
 TAXA_LANCAMENTO_ATE: date | None = date.fromisoformat(_lancamento) if _lancamento else None
 TAXA_LANCAMENTO_PERCENTUAL = Decimal(os.getenv("TAXA_LANCAMENTO_PERCENTUAL", "3.5"))
 # TAXA MÍNIMA por pedido, em reais (vale no lançamento e depois). Por quê? O
