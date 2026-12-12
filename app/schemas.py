@@ -505,7 +505,9 @@ class PagamentoResumo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     status: StatusPagamento
-    valor: Decimal
+    valor: Decimal  # o que o cliente paga (no cartão: preço + taxa do cartão)
+    forma: str = "pix_boleto"  # "pix_boleto" ou "cartao"
+    valor_taxa_cartao: Decimal = Decimal("0")
     criado_em: datetime
     pago_em: datetime | None
     liberado_em: datetime | None
@@ -519,6 +521,8 @@ class PagamentoCriar(BaseModel):
     intermediador: a API não guarda o CPF.
     """
     cpf: str | None = None
+    # Pix ou boleto (sem taxa extra) ou cartão de crédito/débito (+ taxa do cartão)
+    forma: Literal["pix_boleto", "cartao"] = "pix_boleto"
 
     @field_validator("cpf")
     @classmethod
@@ -532,6 +536,36 @@ class CobrancaResposta(BaseModel):
     """Resposta do "quero pagar": o link onde o cliente paga e o pedido atualizado."""
     link_pagamento: str
     pedido: "PedidoResposta"
+
+
+class OpcaoPagamento(BaseModel):
+    """Uma forma de pagar o pedido, com o total que o cliente vai pagar nela."""
+    forma: str  # "pix_boleto" ou "cartao"
+    titulo: str
+    total: Decimal
+    taxa_cartao: Decimal = Decimal("0")
+    disponivel: bool = True
+    motivo: str | None = None  # por que não está disponível (ex.: acima do limite)
+
+
+class ChargebackResumo(BaseModel):
+    """Para a equipe: um pagamento no cartão que o cliente contestou no banco."""
+    pagamento_id: int
+    pedido_id: int
+    valor: Decimal
+    valor_prestador: Decimal
+    status_pagamento: StatusPagamento
+    chargeback_status: str
+    chargeback_em: datetime | None
+    servico: str
+
+
+class ChargebackDecidir(BaseModel):
+    """
+    A equipe registra o andamento: "em_disputa" (mandou as provas ao Asaas),
+    "revertido" (ganhou: o repasse volta a andar) ou "perdido" (o banco devolveu ao cliente).
+    """
+    situacao: Literal["em_disputa", "revertido", "perdido"]
 
 
 class TaxaPlataforma(BaseModel):

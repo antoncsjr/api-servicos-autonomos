@@ -102,20 +102,28 @@ def montar_html(pedido: models.Pedido, para_o_prestador: bool) -> str:
     linhas += [
         _linha("Data do serviço", data_br(pedido.data_desejada)),
         _linha("Pago em", data_br(pago_em)),
-        _linha("Forma de pagamento", "Pelo app Home In Work"),
+        _linha("Forma de pagamento", "Cartão, pelo app Home In Work" if pagamento.forma == "cartao"
+               else "Pix ou boleto, pelo app Home In Work"),
         _linha("Pedido nº", str(pedido.id)),
     ]
 
     controle = ""
+    if not para_o_prestador and pagamento.valor_taxa_cartao:
+        # Só o cliente vê: a taxa do cartão foi para o intermediador, não para o profissional
+        controle = f"""<div class="controle"><h2>Pagamento no cartão</h2>
+{_linha("Valor do serviço", reais(pagamento.valor_servico))}
+{_linha("Taxa do cartão (intermediador de pagamento)", reais(pagamento.valor_taxa_cartao))}
+{_linha("Total pago no cartão", reais(pagamento.valor))}
+</div>"""
     if para_o_prestador:
         controle = f"""<div class="controle"><h2>Para o seu controle (só você vê esta parte)</h2>
-{_linha("Valor pago pelo cliente", reais(pagamento.valor))}
+{_linha("Valor do serviço", reais(pagamento.valor_servico))}
 {_linha(f"Taxa da plataforma ({porcentagem(pedido.taxa_percentual)})", "- " + reais(pagamento.valor_taxa))}
 {_linha("Valor que foi para a sua conta", reais(pagamento.valor_prestador))}
 </div>"""
 
     declaracao = (
-        f"Recebi de <b>{escape(cliente.nome)}</b> a quantia de <b>{escape(reais(pagamento.valor))}</b> "
+        f"Recebi de <b>{escape(cliente.nome)}</b> a quantia de <b>{escape(reais(pagamento.valor_servico))}</b> "
         f"pelo serviço <b>{escape(titulo)}</b>, realizado em {escape(data_br(pedido.data_desejada))} "
         f"e pago pelo aplicativo Home In Work."
     )
@@ -123,7 +131,7 @@ def montar_html(pedido: models.Pedido, para_o_prestador: bool) -> str:
     return f"""<div class="cartao recibo">
 {topo}
 {''.join(linhas)}
-<div class="total"><span>Valor</span><span>{escape(reais(pagamento.valor))}</span></div>
+<div class="total"><span>Valor</span><span>{escape(reais(pagamento.valor_servico))}</span></div>
 <p class="declaracao">{declaracao}</p>
 <p class="declaracao"><b>{escape(prestador.nome)}</b><br>Profissional autônomo</p>
 {controle}

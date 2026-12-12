@@ -66,6 +66,8 @@ class AsaasFalso:
             numero = f"tra_{len(self.transferencias) + 1}"
             self.transferencias[numero] = {"id": numero, "status": self.situacao_da_transferencia, "value": corpo["value"]}
             return httpx.Response(200, json=self.transferencias[numero])
+        if request.method == "PUT" and caminho == "/anticipations/configurations":
+            return httpx.Response(200, json=corpo)
         if request.method == "GET" and caminho.startswith("/transfers/"):
             return httpx.Response(200, json=self.transferencias[caminho.split("/")[2]])
         return httpx.Response(404, json={"errors": [{"code": "not_found", "description": "Não existe"}]})

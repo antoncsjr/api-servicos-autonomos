@@ -26,8 +26,8 @@ from app import config, models, schemas
 from app.database import get_db
 from app.dependencias import get_usuario_atual
 from app.pagamentos import (
-    AvisoInvalido, ErroProvedor, aplicar_pagamento_aprovado, assinar, em_lancamento, processar_aviso, provedor_atual,
-    taxa_atual,
+    AvisoInvalido, ErroProvedor, aplicar_pagamento_aprovado, assinar, em_lancamento, motivo_sem_cartao, processar_aviso,
+    provedor_atual, taxa_atual, taxa_do_cartao,
 )
 from app.regras_pedido import CLIENTE
 from app.routers.pedidos import buscar_pedido_do_usuario, exigir_papel, para_resposta
@@ -48,6 +48,34 @@ def ver_taxa():
     )
 
 
+@router.get("/pedidos/{pedido_id}/pagamento/opcoes", response_model=list[schemas.OpcaoPagamento])
+def opcoes_de_pagamento(
+    pedido_id: int,
+    cliente: models.Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """
+    As formas de pagar este pedido, com o TOTAL de cada uma, para o cliente escolher
+    sabendo quanto vai pagar. No cartão, a taxa do cartão (custo do intermediador)
+    é paga pelo cliente; no Pix ou boleto, não há taxa extra. Com o cartão
+    desligado (CARTAO_LIGADO=0), só aparece o Pix ou boleto.
+    """
+    pedido = buscar_pedido_do_usuario(pedido_id, cliente, db)
+    exigir_papel(pedido, cliente, CLIENTE)
+    preco = pedido.preco_no_pedido
+    opcoes = [schemas.OpcaoPagamento(forma="pix_boleto", titulo="Pix ou boleto", total=preco)]
+    if not config.CARTAO_LIGADO:
+        return opcoes
+    taxa_cartao = taxa_do_cartao(preco)
+    motivo = motivo_sem_cartao(preco)
+    return opcoes + [
+        schemas.OpcaoPagamento(
+            forma="cartao", titulo="Cartão de crédito ou débito", total=preco + taxa_cartao,
+            taxa_cartao=taxa_cartao, disponivel=motivo is None, motivo=motivo,
+        ),
+    ]
+
+
 @router.post("/pedidos/{pedido_id}/pagamento", response_model=schemas.CobrancaResposta)
 def pagar_pedido(
     pedido_id: int,
@@ -66,10 +94,26 @@ def pagar_pedido(
     if pedido.status != models.StatusPedido.ACEITO:
         raise HTTPException(status.HTTP_409_CONFLICT, "O pagamento é feito depois que o profissional aceita o pedido")
 
+    forma = dados.forma if dados else "pix_boleto"
+    if forma == "cartao" and (motivo := motivo_sem_cartao(pedido.preco_no_pedido)):
+        raise HTTPException(status.HTTP_409_CONFLICT, motivo)
+
     provedor = provedor_atual()
     pagamento = pedido.pagamento
     if pagamento is not None and pagamento.status != models.StatusPagamento.AGUARDANDO:
         raise HTTPException(status.HTTP_409_CONFLICT, "Este pedido já foi pago")
+    if pagamento is not None and pagamento.forma != forma:
+        # Mudou de ideia (ex.: ia pagar no Pix e quer o cartão): APAGA a cobrança antiga
+        # antes de criar a nova. Se não der para apagar, não cria outra: dois links
+        # valendo ao mesmo tempo poderiam ser pagos os dois.
+        try:
+            provedor.cancelar(pagamento)
+        except ErroProvedor as erro:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Não foi possível trocar a forma de pagamento: {erro}")
+        db.delete(pagamento)
+        db.commit()
+        db.refresh(pedido)
+        pagamento = None
     # Pedido aceito antes de ligar o Asaas: o dinheiro não teria para onde ir
     if pagamento is None and provedor.exige_conta_recebimento and not pedido.prestador.asaas_wallet_id:
         raise HTTPException(
@@ -92,10 +136,15 @@ def pagar_pedido(
             db.rollback()
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"O intermediador recusou: {erro}")
 
+        # No cartão, o cliente paga também a taxa do cartão. A taxa do Home In Work
+        # (valor_taxa) e o que o profissional recebe NÃO mudam: são sobre o preço.
+        taxa_cartao = taxa_do_cartao(pedido.preco_no_pedido) if forma == "cartao" else Decimal("0")
         pagamento = models.Pagamento(
             pedido=pedido,
             provedor=provedor.nome,
-            valor=pedido.preco_no_pedido,
+            forma=forma,
+            valor_taxa_cartao=taxa_cartao,
+            valor=pedido.preco_no_pedido + taxa_cartao,
             valor_taxa=pedido.valor_taxa,
             valor_prestador=pedido.valor_prestador,
             status=models.StatusPagamento.AGUARDANDO,
@@ -204,7 +253,7 @@ def tela_pagamento_simulado(id_externo: str, db: Session = Depends(get_db)):
         return pagina("Pagamento", "<h2>Esta cobrança já foi paga ou cancelada.</h2><p>Pode voltar ao app.</p>")
     servico = escape(pagamento.pedido.servico.titulo)
     return pagina("Pagar", f"""<p>Home In Work · pedido nº {pagamento.pedido_id}</p><p>{servico}</p>
-<div class="valor">{em_reais(pagamento.valor)}</div><p>Pix (simulado)</p>
+<div class="valor">{em_reais(pagamento.valor)}</div><p>{"Cartão de crédito ou débito" if pagamento.forma == "cartao" else "Pix"} (simulado)</p>
 <form method="post"><button type="submit">Pagar agora</button></form>""")
 
 

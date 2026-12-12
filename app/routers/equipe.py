@@ -11,6 +11,8 @@ dinheiro). Se ninguém ceder, o pedido ficaria parado para sempre. Aqui a equipe
 - GET  /admin/disputas/{id}/fotos/{foto_id}  -> uma foto-prova (privada)
 - POST /admin/disputas/{id}/decidir          -> "liberar" ou "devolver", com justificativa
 - PUT  /admin/usuarios/{id}/verificacao       -> dá ou tira o selo de perfil verificado
+- GET  /admin/chargebacks                    -> pagamentos no cartão contestados no banco
+- POST /admin/chargebacks/{pagamento_id}     -> registra o andamento (em disputa, revertido, perdido)
 
 Só quem tem eh_admin = True entra (veja get_admin). E ninguém julga a própria
 causa: um administrador que é cliente ou prestador do pedido não pode decidir.
@@ -23,7 +25,7 @@ from sqlalchemy.orm import Session
 from app import arquivos, models, notificacoes, schemas
 from app.database import get_db
 from app.dependencias import get_admin
-from app.pagamentos import sincronizar_pagamentos
+from app.pagamentos import aplicar_chargeback, sincronizar_pagamentos
 from app.routers.pedidos import concluir_prazos_vencidos
 from app.security import agora_utc
 
@@ -210,3 +212,56 @@ def marcar_verificacao(
     return schemas.VerificacaoResposta(
         usuario_id=pessoa.id, nome=pessoa.nome, verificado=pessoa.verificado, verificado_em=pessoa.verificado_em,
     )
+
+
+# ---------------------------------------------------------------------------
+# Chargeback: o cliente contestou a compra no banco do cartão
+# ---------------------------------------------------------------------------
+def resumo_do_chargeback(pagamento: models.Pagamento) -> schemas.ChargebackResumo:
+    return schemas.ChargebackResumo(
+        pagamento_id=pagamento.id, pedido_id=pagamento.pedido_id, valor=pagamento.valor,
+        valor_prestador=pagamento.valor_prestador, status_pagamento=pagamento.status,
+        chargeback_status=pagamento.chargeback_status, chargeback_em=pagamento.chargeback_em,
+        servico=pagamento.pedido.servico.titulo,
+    )
+
+
+@router.get("/chargebacks", response_model=list[schemas.ChargebackResumo])
+def fila_de_chargebacks(admin: models.Usuario = Depends(get_admin), db: Session = Depends(get_db)):
+    """
+    Os casos ainda abertos primeiro (os mais antigos no topo). Para cada um, a equipe
+    manda as provas ao Asaas: código de início, confirmação, chat e fotos do pedido
+    (o histórico do pedido fica no app; a defesa é enviada pelo painel do Asaas).
+    """
+    casos = db.scalars(
+        select(models.Pagamento).where(models.Pagamento.chargeback_status.is_not(None))
+        .order_by(models.Pagamento.chargeback_em)
+    ).all()
+    abertos = [c for c in casos if c.chargeback_status in ("aberto", "em_disputa")]
+    fechados = [c for c in casos if c.chargeback_status not in ("aberto", "em_disputa")]
+    return [resumo_do_chargeback(c) for c in abertos + fechados]
+
+
+@router.post("/chargebacks/{pagamento_id}", response_model=schemas.ChargebackResumo)
+def registrar_chargeback(
+    pagamento_id: int,
+    dados: schemas.ChargebackDecidir,
+    admin: models.Usuario = Depends(get_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Registra o andamento que o Asaas informou. "perdido" é definitivo: se o dinheiro
+    já tinha ido para o profissional, o valor é descontado dos próximos repasses dele.
+    """
+    pagamento = db.get(models.Pagamento, pagamento_id)
+    if pagamento is None or pagamento.chargeback_status is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Chargeback não encontrado")
+    if pagamento.chargeback_status == "perdido":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Este chargeback já foi encerrado como perdido")
+    if admin.id in (pagamento.pedido.cliente_id, pagamento.pedido.prestador_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Você faz parte deste pedido: outra pessoa da equipe decide")
+    aplicar_chargeback(db, pagamento, dados.situacao)
+    # Revertido: o dinheiro volta a seguir o pedido (ex.: concluído -> repassa agora)
+    sincronizar_pagamentos(db)
+    db.refresh(pagamento)
+    return resumo_do_chargeback(pagamento)

@@ -51,7 +51,7 @@ def para_repasse_resposta(pagamento: models.Pagamento) -> schemas.RepasseRespost
         situacao = SITUACAO_DO_REPASSE.get(pagamento.repasse_status, "recebido")
     return schemas.RepasseResposta(
         pedido_id=pedido.id, servico=pedido.servico.titulo, data_servico=pedido.data_desejada,
-        valor=pagamento.valor, valor_taxa=pagamento.valor_taxa, valor_prestador=pagamento.valor_prestador,
+        valor=pagamento.valor_servico, valor_taxa=pagamento.valor_taxa, valor_prestador=pagamento.valor_prestador,
         situacao=situacao, recebido_em=pagamento.repassado_em,
     )
 

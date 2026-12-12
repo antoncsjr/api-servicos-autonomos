@@ -105,14 +105,14 @@ def montar_html(relatorio: Relatorio, prestador: models.Usuario) -> str:
         f'<span>Recibo {escape(numero_do_recibo(p))}</span></div>'
         f'<div class="servico-nome">{escape(_titulo(p))}</div>'
         f'<div class="cliente">Cliente: {escape(p.cliente.nome)}</div>'
-        f'{valores(p.pagamento.valor, p.pagamento.valor_taxa, p.pagamento.valor_prestador)}</div>'
+        f'{valores(p.pagamento.valor_servico, p.pagamento.valor_taxa, p.pagamento.valor_prestador)}</div>'
         for p in relatorio.pedidos
     )
     quantos = f"{len(relatorio.pedidos)} serviço" + ("" if len(relatorio.pedidos) == 1 else "s")
     if relatorio.pedidos:
         tabela = (
             f'{itens}<div class="item total"><div class="servico-nome">Total ({quantos})</div>'
-            f'{valores(relatorio.total("valor"), relatorio.total("valor_taxa"), relatorio.total("valor_prestador"))}</div>'
+            f'{valores(relatorio.total("valor_servico"), relatorio.total("valor_taxa"), relatorio.total("valor_prestador"))}</div>'
         )
     else:
         tabela = '<p class="vazio">Nenhum serviço concluído e pago neste mês.</p>'
@@ -162,7 +162,7 @@ def montar_csv(relatorio: Relatorio) -> str:
     for p in relatorio.pedidos:
         planilha.writerow([
             _concluido(p), numero_do_recibo(p), p.id, _sem_formula(_titulo(p)), _sem_formula(p.cliente.nome),
-            _numero_br(p.pagamento.valor), _numero_br(p.pagamento.valor_taxa), _numero_br(p.pagamento.valor_prestador),
+            _numero_br(p.pagamento.valor_servico), _numero_br(p.pagamento.valor_taxa), _numero_br(p.pagamento.valor_prestador),
         ])
     planilha.writerow(["Total", "", "", "", "", _numero_br(relatorio.total("valor")),
                        _numero_br(relatorio.total("valor_taxa")), _numero_br(relatorio.total("valor_prestador"))])
