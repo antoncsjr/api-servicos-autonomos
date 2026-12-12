@@ -163,13 +163,13 @@ stateDiagram-v2
 
 ### Pagamento com taxa, sem como burlar
 
-O cliente paga o preço anunciado; o Home In Work fica com **5%**, descontados do valor do prestador
-(ex.: serviço de R$ 120,00 → prestador recebe R$ 114,00). A taxa é calculada e **congelada no pedido**,
+O cliente paga o preço anunciado; o Home In Work fica com **3,5%** (`TAXA_PLATAFORMA_PERCENTUAL`), descontados do
+valor do prestador (ex.: serviço de R$ 120,00 → prestador recebe R$ 115,80). A taxa é calculada e **congelada no pedido**,
 então o prestador vê quanto recebe antes de aceitar. As regras ficam em [app/pagamentos.py](app/pagamentos.py).
 
-**Taxa de lançamento:** até a data de `TAXA_LANCAMENTO_ATE` (padrão `2027-03-31`; vazio desliga) a taxa é
-`TAXA_LANCAMENTO_PERCENTUAL` (padrão 3,5%), que só cobre o custo do intermediador. Como a taxa é congelada no
-pedido, quem pediu no lançamento continua com ela mesmo depois da data.
+**Promoção (desligada):** se `TAXA_LANCAMENTO_ATE` tiver uma data, até ela a taxa é `TAXA_LANCAMENTO_PERCENTUAL`.
+Como a taxa é congelada no pedido, quem pediu na promoção continua com ela depois da data. Para subir a taxa um
+dia: mude os termos (`app/textos_legais.py`), suba `VERSAO_TERMOS` e avise os profissionais antes.
 
 **Taxa mínima:** o intermediador cobra um valor fixo por pagamento (ex.: Pix), então a taxa nunca fica abaixo de
 `TAXA_MINIMA` (padrão R$ 2,50) nem acima do preço. Ex.: serviço de R$ 40 com 3,5% → taxa de R$ 2,50.
